@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from starlette.concurrency import run_in_threadpool
 from .server import App, ROOT
 from .agents import ModelError
+from .origins import origin_allowed
 from .storage import Busy
 from .core.jobs import JobRunner
 
@@ -65,11 +66,8 @@ def create_app(service=None):
     async def boundary(request, call_next):
         if request.method == "POST":
             origin = request.headers.get("origin")
-            if origin:
-                from urllib.parse import urlparse
-
-                if urlparse(origin).netloc != request.headers.get("host"):
-                    return JSONResponse({"error": "拒绝跨站写入。"}, 403)
+            if not origin_allowed(origin, request.headers.get("host")):
+                return JSONResponse({"error": "拒绝跨站写入。"}, 403)
             try:
                 length = int(request.headers.get("content-length", "0"))
             except ValueError:

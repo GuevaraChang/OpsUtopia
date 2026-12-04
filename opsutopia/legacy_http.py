@@ -1,5 +1,7 @@
 """Deprecated stdlib HTTP adapter retained for backwards compatibility tests only."""
 
+from .origins import origin_allowed
+
 import hmac, json, os, re, secrets
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -139,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/"):
                 if self.command == "POST":
                     origin = self.headers.get("Origin")
-                    if origin and urlparse(origin).netloc != self.headers.get("Host"):
+                    if not origin_allowed(origin, self.headers.get("Host")):
                         return self.send(
                             403, {"error": "拒绝跨站写入。"}, cookie=cookie
                         )

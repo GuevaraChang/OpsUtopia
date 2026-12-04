@@ -1,5 +1,6 @@
 import tempfile, time, unittest
 from pathlib import Path
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 from opsutopia.server import App
 from opsutopia.asgi import create_app
@@ -94,6 +95,61 @@ class ASGITests(unittest.TestCase):
         self.assertEqual(
             self.client.post("/api/runs/" + w["id"] + "/step", json={}).status_code, 400
         )
+
+    def test_explicit_public_origin_with_rewritten_proxy_host(self):
+        public = "https://lab.example"
+        with patch.dict("os.environ", {"OPSUTOPIA_PUBLIC_ORIGIN": public}):
+            response = self.client.post(
+                "/api/runs",
+                json={"mode": "manual"},
+                headers={"Origin": public, "Host": "internal:3001"},
+            )
+            self.assertEqual(response.status_code, 200)
+            ident = response.json()["id"]
+            self.assertEqual(self.client.get("/api/runs/" + ident).status_code, 200)
+            for origin in [
+                "https://lab.example.evil",
+                "http://lab.example",
+                "https://lab.example:444",
+                "null",
+                "https://lab.example/path",
+            ]:
+                self.assertEqual(
+                    self.client.post(
+                        "/api/runs",
+                        json={"mode": "manual"},
+                        headers={
+                            "Origin": origin,
+                            "Host": "internal:3001",
+                            "X-Forwarded-Host": "lab.example",
+                        },
+                    ).status_code,
+                    403,
+                    origin,
+                )
+
+    def test_forwarded_host_does_not_authorize_an_origin(self):
+        with patch.dict("os.environ", {"OPSUTOPIA_PUBLIC_ORIGIN": ""}):
+            self.assertEqual(
+                self.client.post(
+                    "/api/runs",
+                    json={"mode": "manual"},
+                    headers={
+                        "Origin": "https://lab.example",
+                        "Host": "internal:3001",
+                        "X-Forwarded-Host": "lab.example",
+                    },
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    "/api/runs",
+                    json={"mode": "manual"},
+                    headers={"Origin": "http://testserver"},
+                ).status_code,
+                200,
+            )
 
     def test_security_boundary(self):
         self.assertEqual(
