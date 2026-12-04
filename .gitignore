@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+data/
+*.sqlite*
+*.secret
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+playwright-report/
+test-results/
+.DS_Store

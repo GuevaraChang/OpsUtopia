@@ -1,0 +1,14 @@
+services:
+  opsutopia:
+    build: .
+    ports:
+      - "127.0.0.1:3001:3001"
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+    volumes:
+      - opsutopia-data:/app/data
+    restart: unless-stopped
+volumes:
+  opsutopia-data:

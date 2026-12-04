@@ -1,0 +1,33 @@
+# 验证说明
+
+## 快速检查
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q opsutopia
+node --check web/app.js
+```
+
+单元测试覆盖真实交付、功耗超载、迁移后重新验收、角色工具、私有信息、历史制度、证据校验、重复监察、申诉和撤销、请求上限、失败不推进、人工/AI 控制切换、会话隔离和分支。
+
+测试中的 fake provider 仅用于验证契约和异常路径，不作为 AI 自主博弈质量的证据。真实 DeepSeek 检查单独执行，消耗费用，正常 CI 不需要密钥。
+
+## 浏览器检查
+
+需要 Node.js、Playwright 和 Chromium。可以在独立开发环境安装 `npm install --no-save playwright`，随后 `npx playwright install chromium`。启动应用后：
+
+```bash
+OPSUTOPIA_URL=http://127.0.0.1:3001 node tests/browser.cjs
+```
+
+检查人工创建、五岗行动、制度发布、分支、重载存档、文本转义和移动窗口。默认使用 Playwright Chromium；系统 Chromium 可通过 CHROMIUM_PATH 指定。浏览器测试不调用真实 API。
+
+## 真实模型验收
+
+观察角色是否真正调用专业操作，不能把“我立即执行”的聊天当作执行成功。关键验收包括：所有行动来源为真实 ai；设备状态实际变化；最终 verify 通过；监察给出的证据 ID 存在；出错不会伪造进展。
+
+单次成功不保证后续采样必然成功。模型会争论、等待、过早操作或误解制度；这属于需要观察的组织行为，但非法操作不能穿透权威世界。对无效行动最多提供一次纠正反馈。
+
+## 当前未验证或不保证
+
+Docker 镜像已在开发环境完成构建与启动检查，部署平台仍需复核；没有宣称跨浏览器多人、生产大并发、严格制度因果推断或真实设备协议仿真。外部预览是否可达需独立检查配置与服务。
