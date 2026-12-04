@@ -21,8 +21,9 @@ from .core.jobs import JobRunner
 
 class JobCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    operation: Literal["step", "audit"]
+    operation: Literal["step", "audit", "autoplay"]
     expected_revision: int | None = Field(default=None, ge=0)
+    max_steps: int = Field(default=80, ge=1, le=80)
 
 
 class RunCommand(BaseModel):
@@ -51,7 +52,7 @@ def create_app(service=None):
 
     app = FastAPI(
         title="OpsUtopia",
-        version="0.3",
+        version="0.4",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -164,7 +165,7 @@ def create_app(service=None):
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "application": "OpsUtopia", "version": "0.3"}
+        return {"status": "ok", "application": "OpsUtopia", "version": "0.4"}
 
     @app.post("/api/login")
     async def login(request: Request):
@@ -209,6 +210,12 @@ def create_app(service=None):
             )
         }
 
+    @app.post("/api/jobs/{jid}/pause")
+    async def pause_job(jid: str, request: Request):
+        return await run_in_threadpool(
+            service.store.request_pause, request.state.owner, jid
+        )
+
     @app.get("/api/jobs/{jid}")
     async def job(jid: str, request: Request):
         return await run_in_threadpool(service.store.job, request.state.owner, jid)
@@ -246,6 +253,10 @@ def create_app(service=None):
     @app.get("/app.js")
     async def javascript():
         return FileResponse(ROOT / "web" / "app.js", media_type="text/javascript")
+
+    @app.get("/village.js")
+    async def village_script():
+        return FileResponse(ROOT / "web" / "village.js", media_type="text/javascript")
 
     @app.get("/governance.js")
     async def governance_script():

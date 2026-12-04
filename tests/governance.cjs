@@ -13,6 +13,7 @@ const assert = require("node:assert/strict");
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(process.env.OPSUTOPIA_URL || "http://127.0.0.1:3001");
   await p.locator("#new-btn").click();
+  await p.locator("#new-scenario").selectOption("datacenter");
   await p.locator("input[name=mode][value=manual]").check();
   await p.locator("#new-form button[type=submit]").click();
   await p.waitForSelector("#game:not(.hidden)");

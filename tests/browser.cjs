@@ -16,6 +16,7 @@ const assert = require("node:assert/strict");
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(process.env.OPSUTOPIA_URL || "http://127.0.0.1:3001");
   await page.locator("#new-btn").click();
+  await page.locator("#new-scenario").selectOption("datacenter");
   await page.locator("input[name=mode][value=manual]").check();
   await page.locator("#new-name").fill("浏览器验收 · 人工协作");
   await page.locator("#new-form button[type=submit]").click();

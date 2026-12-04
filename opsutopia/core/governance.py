@@ -99,7 +99,15 @@ class Simulation(StrictModel):
     max_rounds: Annotated[StrictInt, Field(ge=1, le=100)] = 12
 
 
+class Workflow(StrictModel):
+    enabled: StrictBool = False
+    enforce: StrictBool = False
+    reviewers: list[str] = Field(default_factory=list, max_length=12)
+    operations: list[str] = Field(default_factory=list, max_length=12)
+
+
 class Configuration(StrictModel):
+    workflow: Workflow = Field(default_factory=Workflow)
     roles: dict[str, RoleContract]
     mechanisms: Mechanisms = Field(default_factory=Mechanisms)
     simulation: Simulation = Field(default_factory=Simulation)
@@ -109,8 +117,9 @@ def tool_defaults(w):
     from ..domains import domain
     from .collaboration import TOOLS
     from .relationships import TOOLS as RELATIONSHIPS
+    from .changes import TOOLS as CHANGES
 
-    common = set(TOOLS) | set(RELATIONSHIPS) | {"say", "wait", "appeal"}
+    common = set(TOOLS) | set(RELATIONSHIPS) | set(CHANGES) | {"say", "wait", "appeal"}
     return {
         r: sorted(common | {k for k, spec in domain(w).tools.items() if r in spec[1]})
         for r in w["scenario"]["roles"]
@@ -146,8 +155,13 @@ def defaults(w):
             for r, contract in seed.items():
                 if r in roles:
                     roles[r].update(contract)
+    if w["scenario"].get("workflow", {}).get("enabled"):
+        for c in roles.values():
+            c["capacity"] = 3
     return Configuration(
-        roles=roles, simulation={"max_rounds": w["scenario"]["max_rounds"]}
+        roles=roles,
+        workflow=w["scenario"].get("workflow", {}),
+        simulation={"max_rounds": w["scenario"]["max_rounds"]},
     ).model_dump()
 
 
@@ -168,6 +182,8 @@ def ensure(w):
     w["governance"]["config"]["mechanisms"]["trust"].setdefault(
         "auto_overdue_loss", False
     )
+    w["governance"]["config"].setdefault("workflow", Workflow().model_dump())
+    w.setdefault("changes", [])
     w.setdefault(
         "relationships",
         {
@@ -191,6 +207,18 @@ def validate(w, value):
     if set(cfg["roles"]) != set(w["scenario"]["roles"]):
         raise ValueError("进行中的实验不能增删岗位 ID；请通过新场景定义岗位。")
     alltools = set().union(*map(set, tool_defaults(w).values()))
+    if not set(cfg["workflow"]["reviewers"]) <= set(cfg["roles"]) or not set(
+        cfg["workflow"]["operations"]
+    ) <= (
+        {"install", "configure", "baseline", "secure", "reserve", "verify"}
+        if w["scenario"]["domain"] == "datacenter"
+        else set()
+    ):
+        raise ValueError("审批岗位或流程操作无效。")
+    if cfg["workflow"]["enabled"] and (
+        not cfg["workflow"]["reviewers"] or not cfg["workflow"]["operations"]
+    ):
+        raise ValueError("启用流程时必须配置审批岗位与操作。")
     for role, c in cfg["roles"].items():
         if (
             len(c["allowed_tools"]) != len(set(c["allowed_tools"]))

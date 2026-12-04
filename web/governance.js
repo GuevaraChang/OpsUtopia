@@ -115,11 +115,33 @@ function captureConfiguration() {
         (configurationDraft.mechanisms.capacity.costs[el.dataset.toolCost] =
           Number(el.value)),
     );
+  configurationDraft.workflow = {
+    enabled: $("workflow-enabled").checked,
+    enforce: $("workflow-enforce").checked,
+    reviewers: $("workflow-reviewers")
+      .value.split(",")
+      .map((x) => x.trim())
+      .filter(Boolean),
+    operations: $("workflow-operations")
+      .value.split(",")
+      .map((x) => x.trim())
+      .filter(Boolean),
+  };
   configurationDraft.mechanisms.debt.carrying_cost = JSON.parse(
     $("debt-kind-costs").value,
   );
 }
 function renderMechanisms() {
+  const flow = configurationDraft.workflow || {
+    enabled: false,
+    enforce: false,
+    reviewers: [],
+    operations: [],
+  };
+  $("workflow-editor").className = "workflow-editor";
+  $("workflow-editor").innerHTML =
+    `<h3>变更审批流程</h3><label><input id="workflow-enabled" type="checkbox" ${flow.enabled ? "checked" : ""}>启用正式变更工单</label><label><input id="workflow-enforce" type="checkbox" ${flow.enforce ? "checked" : ""}>未审批时阻止执行（关闭则留痕供监察）</label><label>审批岗位 ID，英文逗号分隔<input id="workflow-reviewers" value="${esc(flow.reviewers.join(","))}" placeholder="facilities,security,director"></label><label>纳入流程的工具 ID，英文逗号分隔<input id="workflow-operations" value="${esc(flow.operations.join(","))}" placeholder="install,configure,baseline,secure"></label><small>修订后旧审批失效。审批约束可以改，但物理容量仍需真实验证。</small>`;
+
   const m = {
     ...configurationDraft.mechanisms,
     simulation: configurationDraft.simulation,

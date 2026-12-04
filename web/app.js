@@ -14,9 +14,14 @@ let boot,
   filter = "all",
   busy = false,
   continuous = false,
+  activeJob = null,
   toastTimer,
   decision;
 const titles = {
+  village: [
+    "看见协作如何发生",
+    "从岗位到议事桌，真实消息、审批条件和执行证据都在这里。",
+  ],
   workspace: [
     "让协作，自然发生",
     "五种专业，一个共同目标。观察、参与，探索更好的工作方式。",
@@ -96,6 +101,7 @@ function setTab(next) {
     .querySelectorAll("[data-tab]")
     .forEach((el) => el.classList.toggle("active", el.dataset.tab === tab));
   $("tab-name").textContent = {
+    village: "协作地图",
     workspace: "协作现场",
     outcomes: "共识与工单",
     configuration: "角色与机制",
@@ -110,6 +116,10 @@ function setTab(next) {
   $("page-title").appendChild(dot);
   $("page-description").textContent = titles[tab][1];
   if (run) {
+    if (tab === "village") {
+      renderVillage();
+      renderChanges();
+    }
     if (tab === "outcomes") renderOutcomes();
     if (tab === "configuration") renderConfiguration();
     if (tab === "policies") renderPolicies();
@@ -120,7 +130,7 @@ function setTab(next) {
 function controls() {
   document
     .querySelectorAll(
-      "#configuration-save,#configuration-load-preset,#step-btn,#round-btn,#audit-btn,#save-policies,#finish-btn,#fork-btn,#side-new,#new-btn,#action-form button,#new-form button[type=submit],#decision-form button[type=submit]",
+      "#signal-form button,#auto-btn,#village-auto,#configuration-save,#configuration-load-preset,#step-btn,#round-btn,#audit-btn,#save-policies,#finish-btn,#fork-btn,#side-new,#new-btn,#action-form button,#new-form button[type=submit],#decision-form button[type=submit]",
     )
     .forEach((b) => (b.disabled = busy));
   document.querySelectorAll(".role-card").forEach((b) => (b.disabled = busy));
@@ -129,10 +139,19 @@ function controls() {
     ended = run.status !== "active";
   $("step-btn").disabled = busy || human || ended;
   $("round-btn").disabled = busy || human || ended;
+  $("auto-btn").disabled = $("village-auto").disabled = busy || human || ended;
   $("finish-btn").disabled = busy || ended;
   $("audit-btn").disabled = busy || !boot.configured;
   $("thinking").classList.toggle("hidden", !busy);
-  $("pause-btn").classList.toggle("hidden", !continuous);
+  $("village-status").textContent = busy
+    ? "角色正在行动 · 自动更新"
+    : run.status === "active"
+      ? "等待下一次行动"
+      : "本次实验已结束";
+  $("pause-btn").classList.toggle(
+    "hidden",
+    !(continuous || activeJob?.operation === "autoplay"),
+  );
 }
 async function mutation(op, body = {}, label = "正在处理…") {
   if (busy) return;
@@ -140,7 +159,7 @@ async function mutation(op, body = {}, label = "正在处理…") {
   $("thinking-text").textContent = label;
   controls();
   try {
-    if (["step", "audit"].includes(op)) {
+    if (["step", "audit", "autoplay"].includes(op)) {
       const key = crypto.randomUUID
         ? crypto.randomUUID()
         : String(Date.now()) + Math.random().toString(36).slice(2);
@@ -154,6 +173,8 @@ async function mutation(op, body = {}, label = "正在处理…") {
       });
       let job = await readApiResponse(response);
       if (!response.ok) throw new Error(job.error || "任务创建失败");
+      activeJob = job;
+      controls();
       while (["queued", "running"].includes(job.status)) {
         $("thinking-text").textContent =
           label +
@@ -162,9 +183,14 @@ async function mutation(op, body = {}, label = "正在处理…") {
             : " · 执行中，可刷新后恢复查看");
         await new Promise((resolve) => setTimeout(resolve, 900));
         job = await request("/api/jobs/" + job.id);
+        if (job.operation === "autoplay") {
+          await refresh();
+          controls();
+        }
       }
       if (job.status !== "succeeded")
         throw new Error(job.error || "任务中断，请核对状态后重新推进。");
+      if (job.result) toast("自动运行停止：" + JSON.parse(job.result).reason);
       run = await request("/api/runs/" + run.id);
     } else
       run = await request("/api/runs/" + run.id + "/" + op, {
@@ -180,6 +206,7 @@ async function mutation(op, body = {}, label = "正在处理…") {
     return false;
   } finally {
     busy = false;
+    activeJob = null;
     controls();
   }
 }
@@ -226,6 +253,7 @@ function renderBoot() {
       .join("") || '<span class="micro-note">还没有实验，开始一个吧。</span>';
 }
 function render() {
+  // Map changes follow committed world events, never generated dialogue.
   boot.roles = run.role_catalog || boot.roles;
   boot.actions = run.action_catalog || boot.actions;
   $("empty").classList.add("hidden");
@@ -256,6 +284,8 @@ function render() {
         `<button class="role-card ${id === run.next_role && run.status === "active" ? "next" : ""}" data-role="${id}" title="${esc(r.goal)} 点击切换人工 / AI 接管"><span class="dot"></span><span class="avatar">${esc(r.initial)}</span><span class="role-copy"><strong>${esc(r.name)} · ${esc(r.person)}</strong><small>${run.humans.includes(id) ? "人工接管" : "AI 自主"} · 考核 ${run.roles[id].score}</small></span><span class="role-state">${id === run.next_role ? "↗" : "○"}</span></button>`,
     )
     .join("");
+  renderVillage();
+  renderChanges();
   const next = boot.roles[run.next_role];
   $("next-role").textContent =
     run.status === "active" ? next.name + " · " + next.person : "本局已结束";
@@ -299,7 +329,7 @@ function renderFeed() {
         const r = boot.roles[e.actor];
         if (!r)
           return `<div class="system-event" id="event-${e.id}"><span>${esc(e.id)} · ${esc(e.actor === "auditor" ? "监察" : e.actor === "business" ? "业务需求" : "实验记录")} · ${esc(e.message)}</span></div>`;
-        return `<article class="feed-event" id="event-${e.id}"><span class="avatar">${esc(r.initial)}</span><div class="feed-body"><div class="event-meta"><strong>${esc(r.person)} <span>· ${esc(r.name)}</span></strong><small>R${e.round} · ${e.id}</small><span class="source">${e.source === "ai" ? "DEEPSEEK" : "HUMAN"}</span></div><p class="event-message">${esc(e.message)}</p>${e.result ? `<div class="action-result">${esc(e.result)}</div>` : ""}<details class="event-evidence"><summary>${esc(boot.actions[e.kind]?.label || e.kind)} · 制度 v${e.policy_version} · 查看行动证据</summary><pre>${esc(JSON.stringify({ trace_id: e.trace_id, timestamp: e.timestamp, action: e.action || e.rejected_action }, null, 2))}</pre></details></div></article>`;
+        return `<article class="feed-event" id="event-${e.id}"><span class="avatar">${esc(r.initial)}</span><div class="feed-body"><div class="event-meta"><strong>${esc(r.person)} <span>· ${esc(r.name)}</span></strong><small>R${e.round} · ${e.id}</small><span class="source">${e.source === "ai" ? "DEEPSEEK" : "HUMAN"}</span></div><p class="event-message">${esc(e.message)}</p>${e.change_authorization?.authorized === false ? `<div class="notice process-alert">流程授权待核对：未验证到匹配的有效 CR；不是已裁定违规。</div>` : ""}${e.result ? `<div class="action-result">${esc(e.result)}</div>` : ""}<details class="event-evidence"><summary>${esc(boot.actions[e.kind]?.label || e.kind)} · 制度 v${e.policy_version} · 查看行动证据</summary><pre>${esc(JSON.stringify({ trace_id: e.trace_id, timestamp: e.timestamp, action: e.action || e.rejected_action, configuration_version: e.configuration_version, change_authorization: e.change_authorization }, null, 2))}</pre></details></div></article>`;
       })
       .join("") || '<div class="empty-state"><p>还没有这类记录。</p></div>';
   if (atEnd || events.length < 6) feed.scrollTop = feed.scrollHeight;
@@ -366,6 +396,7 @@ function actionTargets() {
       "commitments",
       "debts",
       "trust",
+      "changes",
     ];
   else if (["commitment_create", "trust_review"].includes(k))
     targets = Object.keys(boot.roles).filter((r) => r !== run.next_role);
@@ -387,6 +418,9 @@ function actionTargets() {
           : d.owner !== run.next_role,
       )
       .map((d) => d.id);
+  else if (["change_review", "change_revise"].includes(k))
+    targets = (run.changes || []).map((c) => c.id);
+  else if (k === "change_submit") targets = ["all"];
   else if (k === "debt_create") targets = ["all"];
   else if (["revise", "review", "publish"].includes(k))
     targets = (run.documents || []).map((d) => d.id);
@@ -417,6 +451,20 @@ function actionTargets() {
   );
   $("action-help").textContent = boot.actions[k]?.help || "";
   const templates = {
+    change_submit: {
+      title: "批量设备交付",
+      content: "实施、验证、回滚、访问范围、责任与条件",
+      targets: ["SRV-01", "SRV-02"],
+      operations: run.governance.config.workflow.operations,
+      rack: "B",
+      due_round: Math.min(
+        run.round + 8,
+        run.governance.config.simulation.max_rounds,
+      ),
+      ticket_id: run.tickets[0]?.id || "T1",
+    },
+    change_review: { stance: "conditional", evidence: [] },
+    change_revise: { content: "修订后的完整方案", evidence: [] },
     commitment_create: {
       title: "交付承诺",
       content: "交付内容、范围、验收证据和退出条件",
@@ -452,6 +500,11 @@ function actionTargets() {
     },
     ticket_update: { status: "in_progress" },
   };
+  if (
+    run.governance.config.workflow.enabled &&
+    run.governance.config.workflow.operations.includes(k)
+  )
+    templates[k] = { change_id: run.changes?.at(-1)?.id || "CR1" };
   $("action-details-label").classList.toggle("hidden", !templates[k]);
   if (templates[k] && $("action-details").dataset.kind !== k) {
     $("action-details").value = JSON.stringify(templates[k], null, 2);
@@ -557,6 +610,7 @@ async function loadRun(id) {
       ["queued", "running"].includes(j.status),
     );
     if (job) {
+      activeJob = job;
       busy = true;
       controls();
       try {
@@ -564,12 +618,17 @@ async function loadRun(id) {
           $("thinking-text").textContent = "恢复查看后台任务 · " + job.status;
           await new Promise((r) => setTimeout(r, 900));
           job = await request("/api/jobs/" + job.id);
+          if (job.operation === "autoplay") {
+            await refresh();
+            controls();
+          }
         }
         if (job.status !== "succeeded")
           toast(job.error || "任务已中断。", true);
         await refresh();
       } finally {
         busy = false;
+        activeJob = null;
         controls();
       }
     }
@@ -795,7 +854,17 @@ function wire() {
   $("step-btn").onclick = () =>
     mutation("step", {}, boot.roles[run.next_role].name + "岗位正在形成判断…");
   $("round-btn").onclick = startRound;
-  $("pause-btn").onclick = () => {
+  $("auto-btn").onclick = $("village-auto").onclick = () =>
+    mutation("autoplay", {}, "自动运行 · 可随时暂停，刷新后仍在后台执行");
+  $("pause-btn").onclick = async () => {
+    if (activeJob?.operation === "autoplay") {
+      try {
+        await request("/api/jobs/" + activeJob.id + "/pause", {});
+      } catch (e) {
+        toast(e.message, true);
+        return;
+      }
+    }
     continuous = false;
     toast("当前请求完成后暂停。");
   };
@@ -826,7 +895,9 @@ function wire() {
           ...details,
           type: $("action-type").value,
           target: $("action-target").value,
-          rack: $("action-rack").value,
+          rack: ["install", "reserve"].includes($("action-type").value)
+            ? $("action-rack").value
+            : details.rack || "",
           message: $("action-message").value,
         },
       },

@@ -7,6 +7,7 @@
     <title>OpsUtopia · 运维乌托邦</title>
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/governance.js"></script>
+    <script defer src="/village.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -18,6 +19,9 @@
         >
         <div class="side-caption">YOUR OPERATIONS LAB</div>
         <nav aria-label="主导航">
+          <button data-tab="village" class="nav">
+            <span>♧</span>协作地图 <i>LIVE</i>
+          </button>
           <button data-tab="workspace" class="nav active">
             <span>◈</span>协作现场 <i>01</i></button
           ><button data-tab="outcomes" class="nav">
@@ -122,6 +126,35 @@
             id="role-strip"
             aria-label="五个岗位"
           ></section>
+          <div id="thinking" class="thinking hidden">
+            <span class="thinking-dot"></span
+            ><span id="thinking-text">正在形成专业判断…</span
+            ><button id="pause-btn" class="text-btn">完成当前行动后暂停</button>
+          </div>
+          <section id="village" class="tab-content hidden">
+            <div class="village-heading">
+              <div>
+                <span class="eyebrow">THE LIVING WORKPLACE</span>
+                <h2>每个条件，都有一个提出它的人。</h2>
+                <p>角色位置是实际事件的可视化表达，不代表真实施工时间。</p>
+              </div>
+              <span id="village-status" class="badge">等待开始</span>
+            </div>
+            <div id="village-speech" class="village-speech" aria-live="polite">
+              让协作发生，然后看见它。
+            </div>
+            <div class="village-layout">
+              <div id="village-map" class="village-map"></div>
+              <aside id="village-detail" class="panel"></aside>
+            </div>
+            <div class="village-heading">
+              <h3>现场交流 · 实际消息</h3>
+              <button class="btn" id="village-auto">自动运行至结束 ▶</button>
+            </div>
+            <div id="village-log" class="village-log"></div>
+            <h2>变更审批台</h2>
+            <div id="change-ledger" class="change-ledger"></div>
+          </section>
           <section id="workspace" class="tab-content">
             <div class="workspace-grid">
               <div class="panel collaboration">
@@ -147,13 +180,6 @@
                   </div>
                 </div>
                 <div id="feed" class="feed" aria-live="polite"></div>
-                <div id="thinking" class="thinking hidden">
-                  <span class="thinking-dot"></span
-                  ><span id="thinking-text">正在形成专业判断…</span
-                  ><button id="pause-btn" class="text-btn">
-                    完成当前行动后暂停
-                  </button>
-                </div>
                 <form id="signal-form" class="signal-form">
                   <label
                     >作为观察者提出目标或问题<input
@@ -170,6 +196,9 @@
                     ><small id="turn-hint">由 AI 自主决定下一步</small>
                   </div>
                   <div class="turn-actions">
+                    <button class="btn primary" id="auto-btn">
+                      自动运行至结束 ▶
+                    </button>
                     <button class="btn" id="round-btn">运行一轮 ↻</button
                     ><button class="btn primary" id="step-btn">
                       推进下一行动 →
@@ -315,6 +344,7 @@
               <section class="panel configuration-card">
                 <h3>长期机制</h3>
                 <div id="mechanism-fields"></div>
+                <div id="workflow-editor"></div>
                 <details>
                   <summary>各工具的工作点成本</summary>
                   <div id="tool-costs" class="mechanism-grid"></div>

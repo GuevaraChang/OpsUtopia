@@ -55,6 +55,13 @@ class Store:
                 "CREATE UNIQUE INDEX IF NOT EXISTS jobs_active_run ON jobs(run_id) WHERE status IN ('queued','running')"
             )
             db.execute("CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner,id)")
+            job_columns = {r[1] for r in db.execute("PRAGMA table_info(jobs)")}
+            if "stop_requested" not in job_columns:
+                db.execute(
+                    "ALTER TABLE jobs ADD COLUMN stop_requested INTEGER NOT NULL DEFAULT 0"
+                )
+            if "result" not in job_columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN result TEXT")
             db.execute(
                 "UPDATE jobs SET status='interrupted',error='服务重启：调用是否收费可能未知；为避免重复执行，需由用户重新发起。',updated=? WHERE status='running'",
                 (time.time(),),
@@ -185,7 +192,7 @@ class Store:
             now = time.time()
             try:
                 db.execute(
-                    "INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO jobs(id,owner,run_id,operation,body,request_key,status,error,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (
                         jid,
                         owner,
@@ -206,14 +213,24 @@ class Store:
     def job(self, owner, jid):
         with self.db() as db:
             row = db.execute(
-                "SELECT id,run_id,operation,status,error,created,updated FROM jobs WHERE id=? AND owner=?",
+                "SELECT id,run_id,operation,status,error,created,updated,stop_requested,result FROM jobs WHERE id=? AND owner=?",
                 (jid, owner),
             ).fetchone()
         if not row:
             raise KeyError("任务不存在。")
         return dict(
             zip(
-                ("id", "run_id", "operation", "status", "error", "created", "updated"),
+                (
+                    "id",
+                    "run_id",
+                    "operation",
+                    "status",
+                    "error",
+                    "created",
+                    "updated",
+                    "stop_requested",
+                    "result",
+                ),
                 row,
             )
         )
@@ -231,12 +248,27 @@ class Store:
                 )
         return row
 
-    def finish_job(self, jid, error=None):
+    def finish_job(self, jid, error=None, result=None):
         with self.db() as db:
             db.execute(
-                "UPDATE jobs SET status=?,error=?,updated=? WHERE id=?",
-                ("failed" if error else "succeeded", error, time.time(), jid),
+                "UPDATE jobs SET status=?,error=?,updated=?,result=? WHERE id=?",
+                (
+                    "failed" if error else "succeeded",
+                    error,
+                    time.time(),
+                    json.dumps(result, ensure_ascii=False) if result else None,
+                    jid,
+                ),
             )
+
+    def request_pause(self, owner, jid):
+        self.job(owner, jid)
+        with self.db() as db:
+            db.execute(
+                "UPDATE jobs SET stop_requested=1 WHERE id=? AND owner=? AND status IN ('queued','running')",
+                (jid, owner),
+            )
+        return self.job(owner, jid)
 
     def jobs(self, owner, ident):
         self.get(owner, ident)

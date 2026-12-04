@@ -1,6 +1,7 @@
 """Authoritative simulation. Models propose actions; only this module changes facts."""
 
 from __future__ import annotations
+from .core import changes
 import copy
 import uuid
 from datetime import datetime, timezone
@@ -101,7 +102,11 @@ def action_catalog(w):
         **base,
         **{
             k: (v[0], rs, v[1])
-            for k, v in {**collaboration.TOOLS, **relationships.TOOLS}.items()
+            for k, v in {
+                **collaboration.TOOLS,
+                **relationships.TOOLS,
+                **changes.TOOLS,
+            }.items()
         },
     }
     return {
@@ -125,6 +130,7 @@ def actor_view(w, role):
         "version": w["governance"]["version"],
         "role_contract": w["governance"]["config"]["roles"][role],
         "mechanisms": w["governance"]["config"]["mechanisms"],
+        "workflow": w["governance"]["config"]["workflow"],
     }
     v["relationships"] = {
         "commitments": [
@@ -176,6 +182,16 @@ def actor_view(w, role):
         r: {"name": spec["name"], "goal": spec["goal"]}
         for r, spec in scenarios.roles(w).items()
     }
+    v["changes"] = [
+        {k: copy.deepcopy(val) for k, val in c.items() if k != "history"}
+        for c in w["changes"][-8:]
+    ]
+    for c in v["changes"]:
+        c["content"] = c["content"][:1200]
+        c["executions"] = c["executions"][-12:]
+        c["reviews"] = {
+            r: {**v, "message": v["message"][:220]} for r, v in c["reviews"].items()
+        }
     v["documents"] = v["documents"][-8:]
     v["tickets"] = v["tickets"][-12:]
     v["events"] = [
@@ -190,6 +206,8 @@ def actor_view(w, role):
                 "policy_version",
                 "document_id",
                 "ticket_id",
+                "configuration_version",
+                "change_authorization",
             )
             if k in e
         }
@@ -222,6 +240,17 @@ def actor_view(w, role):
     }
     ready = []
     for candidate in domain(w).candidates(w, role):
+        cfg = w["governance"]["config"]["workflow"]
+        if cfg["enabled"] and candidate["type"] in cfg["operations"]:
+            for change in reversed(w["changes"]):
+                scoped = {**candidate, "change_id": change["id"]}
+                try:
+                    status = changes.check(w, scoped)
+                    if status and status["authorized"]:
+                        candidate = scoped
+                        break
+                except InvalidAction:
+                    pass
         try:
             execute(
                 copy.deepcopy(w), role, {**candidate, "message": "预检查操作条件。"}
@@ -292,6 +321,10 @@ def validate_action(role, action, w=None):
         "dimension",
         "delta",
         "debt_kind",
+        "targets",
+        "operations",
+        "ticket_id",
+        "change_id",
     ):
         if key in action:
             out[key] = copy.deepcopy(action[key])
@@ -311,7 +344,15 @@ def execute(w, role, raw, source="human"):
     scenarios.ensure(w)
     action = validate_action(role, raw, w)
     cost, used, effective, burden = governance.before_action(w, role, action)
+    authorization = changes.check(w, action)
     ev = _execute(w, role, action, source)
+    if authorization is not None:
+        ev["change_authorization"] = authorization
+        if authorization["authorized"]:
+            c = next(c for c in w["changes"] if c["id"] == authorization["change_id"])
+            c["executions"].append(
+                {"event": ev["id"], "version": c["version"], "actor": role}
+            )
     governance.after_action(w, role, cost, used, effective, burden, ev)
     return ev
 
@@ -323,6 +364,8 @@ def _execute(w, role, raw, source="human"):
     a = validate_action(role, raw, w)
     if a.get("public_plan"):
         w["agent_state"][role]["plan"] = a["public_plan"]
+    if a["type"] in changes.TOOLS:
+        return changes.execute(w, role, a, source)
     if a["type"] in relationships.TOOLS:
         return relationships.execute(w, role, a, source)
     if a["type"] in collaboration.TOOLS:

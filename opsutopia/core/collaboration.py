@@ -6,7 +6,7 @@ from .. import scenarios
 TOOLS = {
     "query": (
         "查询虚拟业务系统",
-        "target=tickets/documents/events/own/policies/contracts/commitments/debts/trust，或 document:D1、ticket:T1、policy:P1 获取原文；查询公开留痕",
+        "target=tickets/documents/events/own/policies/contracts/commitments/debts/trust/changes，或 document:D1、ticket:T1、policy:P1 获取原文；查询公开留痕",
     ),
     "ticket_create": (
         "创建协作工单",
@@ -80,6 +80,10 @@ def execute(w, role, a, source):
     if kind == "query":
         if target == "tickets":
             data = w["tickets"][-20:]
+        elif target == "changes":
+            data = w["changes"][-12:]
+        elif target.startswith("change:"):
+            data = find(w["changes"], target.split(":", 1)[1], "变更")
         elif target == "documents":
             data = [
                 {
@@ -93,7 +97,15 @@ def execute(w, role, a, source):
                 {
                     k: (v[:300] if isinstance(v, str) else v)
                     for k, v in e.items()
-                    if k in ("id", "actor", "kind", "message", "result")
+                    if k
+                    in (
+                        "id",
+                        "actor",
+                        "kind",
+                        "message",
+                        "result",
+                        "change_authorization",
+                    )
                 }
                 for e in w["events"][-12:]
             ]

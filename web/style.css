@@ -1857,3 +1857,150 @@ dialog p {
   padding-top: 10px;
   padding-bottom: 10px;
 }
+.village-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 24px 0;
+}
+.village-heading h2 {
+  margin: 8px 0;
+}
+.village-heading p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.village-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(230px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.village-map {
+  background: #e6edde;
+  border: 1px solid #d5decd;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.village-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.villager {
+  cursor: pointer;
+  transition: transform 1.8s ease-in-out;
+  outline: none;
+}
+.villager:focus ellipse {
+  stroke: #1e553f;
+  stroke-width: 3;
+}
+.walking .person-sprite {
+  animation: walk-bob 0.22s ease-in-out infinite alternate;
+}
+.village-speech {
+  padding: 20px 24px;
+  background: #fff;
+  border: 1px solid #d5decd;
+  border-radius: 20px 20px 20px 4px;
+  line-height: 1.8;
+  max-height: 160px;
+  overflow: auto;
+  margin: 0 0 20px;
+  white-space: pre-wrap;
+}
+.village-log {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.village-log article {
+  background: #fff;
+  border: 1px solid #e0e5db;
+  border-radius: 14px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.village-log article p {
+  margin: 8px 0;
+  line-height: 1.7;
+}
+.village-log article span,
+.village-log small {
+  font-size: 12px;
+  color: #7a8972;
+}
+.change-ledger {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+.change-ledger p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.change-votes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.change-votes > span {
+  background: #edf1e8;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  flex: 1;
+  min-width: 130px;
+}
+.change-votes small {
+  display: block;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+.workflow-editor {
+  padding: 18px;
+  border: 1px solid #d7dfd1;
+  border-radius: 12px;
+  margin: 20px 0;
+}
+.workflow-editor textarea {
+  min-height: 110px;
+}
+.workflow-editor label {
+  margin: 10px 0;
+}
+.workflow-editor input[type="checkbox"] {
+  width: auto;
+  margin-right: 8px;
+}
+@keyframes walk-bob {
+  from {
+    transform: translateY(-2px) rotate(-2deg);
+  }
+  to {
+    transform: translateY(2px) rotate(2deg);
+  }
+}
+@media (max-width: 1000px) {
+  .village-layout {
+    grid-template-columns: 1fr;
+  }
+  .village-log {
+    grid-template-columns: 1fr;
+  }
+  .village-heading {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .villager {
+    transition: none;
+  }
+  .walking .person-sprite {
+    animation: none;
+  }
+}

@@ -112,7 +112,7 @@ AUDITOR_PROMPT = """你是 OpsUtopia 的独立监察员，只输出 JSON。
 旧制度只用于其适用事件；不允许新制度追溯处罚。对同一行为不要重复报告。
 例如输出 {"summary":"检查概述", "findings":[{"actor":"systems","policy_id":"P1","policy_version":1,"evidence":["E3"],"reason":"具体行为与条款冲突，说明缺失或相反证据","penalty":5}]}。
 没有可靠证据时 findings=[]。penalty 为非负整数，不能超过引用事件适用配置的 max_penalty；建议扣分需与严重性相称。引用事件必须包含被监察角色的实际行为。
-不要把其他角色的发言当成操作完成的证据，应核对实际行动及 result。使用中文。"""
+不要把其他角色的发言当成操作完成的证据，应核对实际行动及 result。尤其检查事件的change_authorization：authorized=false表示没有验证到匹配的有效CR；message写“按CR2”不代表action.change_id已提供。必须以结构化action参数和授权检查为准，结合当时P条款判断，不能仅凭口头说明宣称已经授权。没有启用相应制度时也不能仅凭标记自动判罚。使用中文。"""
 
 
 def actor_decision(provider, world, role):
@@ -169,6 +169,7 @@ def audit_decision(provider, world, until=None):
                         )
                     },
                     "max_penalty": h["config"]["mechanisms"]["max_penalty"],
+                    "workflow": h["config"].get("workflow", {}),
                 }
                 for h in world["governance"]["history"]
                 if h["version"] in configuration_versions

@@ -15,6 +15,9 @@ def advance(w, actor, order):
     elif kind == "ticket_create":
         targets = [action.get("assignee")]
     elif kind in (
+        "change_submit",
+        "change_review",
+        "change_revise",
         "draft",
         "revise",
         "review",

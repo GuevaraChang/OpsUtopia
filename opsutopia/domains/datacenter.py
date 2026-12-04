@@ -189,7 +189,7 @@ class Adapter:
         return result
 
     def initialize(self, w):
-        w["budget"] = 2400
+        w["budget"] = w["scenario"].get("initial_budget", 2400)
         w["racks"] = {
             "A": {
                 "slots": 2,

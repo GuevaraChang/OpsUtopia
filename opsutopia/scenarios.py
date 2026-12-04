@@ -23,6 +23,11 @@ def load(ident="datacenter"):
 
     if spec["id"] != ident or spec["domain"] not in REGISTRY:
         raise ValueError("场景标识或领域适配器无效。")
+    if "initial_budget" in spec and (
+        type(spec["initial_budget"]) is not int
+        or not 0 <= spec["initial_budget"] <= 1000000
+    ):
+        raise ValueError("initial_budget 必须是0至1000000的整数。")
     roles = spec["roles"]
     if not 2 <= len(roles) <= 12 or any(
         not isinstance(k, str) or not k.isidentifier() for k in roles

@@ -41,3 +41,11 @@ Docker 镜像已在开发环境完成构建与启动检查，部署平台仍需�
 非运维共识成果浏览器回归：`CHROMIUM_PATH=/usr/bin/chromium node tests/consensus.cjs`（路径按本机配置，未指定则使用 Playwright 自带 Chromium）。
 
 角色配置浏览器回归：`CHROMIUM_PATH=/usr/bin/chromium node tests/governance.cjs`。覆盖预设、文本/权限/数值修改、跨岗位编辑、保存刷新、草稿恢复、文本转义和手机宽度。
+
+## v0.4 自动运行与地图
+
+`python -m unittest discover -s tests -q` 包含CR范围、修订失效、有效期、监察制绕过留痕、预算分柜、自动多行动、在途暂停与会话隔离。`node tests/api-response.cjs` 检查网关HTML和认证错误。
+
+地图自动运行的浏览器回归使用隔离假模型，不消耗真实API：终端一运行 `python tests/village_server.py`，终端二运行 `OPSUTOPIA_URL=http://127.0.0.1:3003 node tests/village.cjs`（需要Playwright和Chromium；可设置CHROMIUM_PATH）。检查五岗地图、公开计划、真实事件文字、后端自动运行、刷新恢复、暂停、流程配置和手机宽度。假模型仅是测试fixture，不作为游戏的离线回退角色。
+
+`OPSUTOPIA_URL=http://127.0.0.1:3001 node tests/workflow.cjs` 可在普通服务上验证正式流程表单，不调用模型，会创建一局人工测试实验。
