@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.lock
 COPY --chown=ops:ops scenarios /app/scenarios
 COPY --chown=ops:ops opsutopia /app/opsutopia
 COPY --chown=ops:ops web /app/web
+RUN chmod -R a+rX /app/opsutopia /app/scenarios /app/web
 USER ops
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3001/health', timeout=2)" || exit 1

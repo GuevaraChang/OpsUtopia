@@ -48,13 +48,36 @@ function toast(text, error = false) {
     error ? 9000 : 4000,
   );
 }
+async function readApiResponse(response) {
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    if (
+      response.redirected ||
+      response.status === 401 ||
+      response.status === 403
+    )
+      throw new Error(
+        "预览访问认证可能已失效，请重新打开游戏链接并完成登录后重试。",
+      );
+    throw new Error(
+      "游戏接口未返回数据（HTTP " +
+        response.status +
+        "），云端服务可能暂不可用，请稍后刷新重试。",
+    );
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new Error("游戏接口返回了无效数据，请刷新后重试。");
+  }
+}
 async function request(path, body) {
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json();
+  const data = await readApiResponse(response);
   if (!response.ok) {
     if (data.login && !$("login-dialog").open) $("login-dialog").showModal();
     throw new Error(data.error || "请求失败");
@@ -129,7 +152,7 @@ async function mutation(op, body = {}, label = "正在处理…") {
           expected_revision: run.revision,
         }),
       });
-      let job = await response.json();
+      let job = await readApiResponse(response);
       if (!response.ok) throw new Error(job.error || "任务创建失败");
       while (["queued", "running"].includes(job.status)) {
         $("thinking-text").textContent =

@@ -23,3 +23,4 @@ jobs:
           node-version: '22'
       - run: node --check web/app.js
       - run: node --check web/governance.js
+      - run: node tests/api-response.cjs
