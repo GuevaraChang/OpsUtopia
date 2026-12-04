@@ -1653,3 +1653,107 @@ dialog p {
     transition: none !important;
   }
 }
+
+.outcome-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 25px;
+}
+.outcome-grid > div > h3 {
+  font-size: 14px;
+  font-weight: 500;
+}
+.document-card {
+  padding: 23px;
+  margin-bottom: 17px;
+}
+.document-card h3 {
+  font-size: 16px;
+  font-weight: 500;
+  margin: 12px 0;
+}
+.document-card p {
+  font-size: 11px;
+  color: #7c8b70;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.document-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.95;
+  color: #526c50;
+  padding: 16px 0;
+}
+.review-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  border-top: 1px solid #edf1e7;
+  padding: 12px 0;
+}
+.review-vote {
+  font-size: 10px;
+  padding: 7px;
+  border: 1px solid #dfe5d8;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #8c9b7f;
+}
+.review-vote.support {
+  background: #e6efdc;
+  color: #6a8752;
+}
+.review-vote.object {
+  background: #f4e6df;
+  color: #a77d64;
+}
+.document-evidence {
+  padding: 8px 0;
+}
+.generic-workspace {
+  grid-template-columns: 1fr;
+}
+.document-card .finding-controls {
+  flex-wrap: wrap;
+}
+.document-card .finding-controls span {
+  min-width: 140px;
+}
+@media (max-width: 950px) {
+  .outcome-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.signal-form {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  padding: 8px 20px 15px;
+  border-top: 1px solid #e5eadd;
+}
+.signal-form label {
+  flex: 1;
+  margin: 0;
+}
+.signal-form .btn {
+  margin-bottom: 0;
+}
+.signal-form input {
+  font-size: 11px;
+}
+@media (max-width: 740px) {
+  .signal-form {
+    flex-wrap: wrap;
+  }
+  .signal-form label {
+    min-width: 180px;
+  }
+}
+
+.action-result {
+  overflow-wrap: anywhere;
+}

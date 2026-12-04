@@ -19,6 +19,8 @@
         <nav aria-label="主导航">
           <button data-tab="workspace" class="nav active">
             <span>◈</span>协作现场 <i>01</i></button
+          ><button data-tab="outcomes" class="nav">
+            <span>▤</span>共识与工单 <i>02</i></button
           ><button data-tab="policies" class="nav">
             <span>⌘</span>制度实验 <i>02</i></button
           ><button data-tab="audit" class="nav">
@@ -149,6 +151,15 @@
                     完成当前行动后暂停
                   </button>
                 </div>
+                <form id="signal-form" class="signal-form">
+                  <label
+                    >作为观察者提出目标或问题<input
+                      id="signal-message"
+                      maxlength="1600"
+                      placeholder="例如：请共同制定并审阅上架流程，保存为正式成果。"
+                      required /></label
+                  ><button class="btn" type="submit">发送给各岗 ↗</button>
+                </form>
                 <div class="turn-bar">
                   <div>
                     <span class="eyebrow">UP NEXT</span
@@ -175,6 +186,13 @@
                     >
                   </div>
                   <p class="field-help" id="action-help"></p>
+                  <label id="action-details-label" class="hidden"
+                    >工具参数（JSON）<textarea
+                      id="action-details"
+                      rows="6"
+                      placeholder="按工具说明填写字段"
+                    ></textarea>
+                  </label>
                   <label
                     >公开说明 / 协商内容<textarea
                       id="action-message"
@@ -224,6 +242,30 @@
                   </p>
                 </div>
               </aside>
+            </div>
+          </section>
+          <section id="outcomes" class="tab-content hidden">
+            <div class="section-toolbar">
+              <div>
+                <h2>从讨论，到共同成果。</h2>
+                <p>
+                  所有草案、异议、修订与确认都可查看。共同确认不等于制度已生效，采纳由你决定。
+                </p>
+              </div>
+            </div>
+            <div class="panel history-panel">
+              <h3>Agent 公开计划与工作状态</h3>
+              <div id="agent-plans"></div>
+            </div>
+            <div class="outcome-grid">
+              <div>
+                <h3>方案 · 决议 · 制度 · 流程</h3>
+                <div id="documents"></div>
+              </div>
+              <div>
+                <h3>协作工单系统</h3>
+                <div id="tickets"></div>
+              </div>
             </div>
           </section>
           <section id="policies" class="tab-content hidden">
@@ -292,7 +334,8 @@
         <div class="eyebrow">NEW EXPERIMENT</div>
         <h2>让一个新世界开始运转。</h2>
         <p>第一案例：交付两个业务节点。角色会自主提出方案，你可以随时介入。</p>
-        <label
+        <label>场景包<select id="new-scenario"></select></label
+        ><label
           >实验名称<input
             id="new-name"
             maxlength="80"

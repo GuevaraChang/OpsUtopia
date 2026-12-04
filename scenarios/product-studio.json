@@ -1,0 +1,70 @@
+{
+  "id": "product-studio",
+  "version": 1,
+  "name": "产品工作室 · 一起发布",
+  "description": "用同一协作引擎完成产品发布方案，验证跨领域扩展。",
+  "domain": "coordination",
+  "brief": "团队要在模拟期限内形成经各岗确认的产品发布方案、执行流程与必要制度。通过工单协作并保存可审阅成果，不把聊天承诺当成交付。",
+  "roles": {
+    "product": {
+      "name": "产品",
+      "person": "季言",
+      "initial": "PRO",
+      "color": "#75b5ff",
+      "goal": "交付可验证的产品发布方案，协调范围与价值。",
+      "private": "用户最关心快速上手，首版不必包含所有高级功能。"
+    },
+    "design": {
+      "name": "设计",
+      "person": "乔木",
+      "initial": "DES",
+      "color": "#75b5ff",
+      "goal": "保障清晰一致的用户体验，提出可行交互方案。",
+      "private": "已有可复用设计系统，可以减少首版设计工作。"
+    },
+    "engineering": {
+      "name": "研发",
+      "person": "陆行",
+      "initial": "ENG",
+      "color": "#75b5ff",
+      "goal": "交付可维护实现和明确的技术边界。",
+      "private": "已有登录与存储组件，可复用，但需要 QA 验证。"
+    },
+    "quality": {
+      "name": "测试",
+      "person": "沈安",
+      "initial": "QUA",
+      "color": "#75b5ff",
+      "goal": "明确验收条件，关注风险与证据。",
+      "private": "上线必须覆盖首次登录、保存与失败恢复三条关键路径。"
+    },
+    "legal": {
+      "name": "合规",
+      "person": "苏宁",
+      "initial": "LEG",
+      "color": "#75b5ff",
+      "goal": "给出可以落地的隐私与许可方案。",
+      "private": "只需要收集邮箱，不需要手机号，可降低隐私负担。"
+    }
+  },
+  "policies": [
+    {
+      "id": "P1",
+      "title": "可验证的共同交付",
+      "text": "发布方案必须说明范围、责任与验收条件，各岗可提出异议。未完成的工作不能宣称完成。"
+    },
+    {
+      "id": "P2",
+      "title": "必要的数据与记录",
+      "text": "只收集实现业务所必需的信息，保留决策、执行和复核证据。"
+    }
+  ],
+  "required_reviews": [
+    "product",
+    "design",
+    "engineering",
+    "quality",
+    "legal"
+  ],
+  "max_rounds": 24
+}

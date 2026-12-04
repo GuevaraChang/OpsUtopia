@@ -21,6 +21,10 @@ const titles = {
     "让协作，自然发生",
     "五种专业，一个共同目标。观察、参与，探索更好的工作方式。",
   ],
+  outcomes: [
+    "让共识，有迹可循",
+    "查看 Agent 公开计划、协作工单，以及逐步形成的方案、制度和流程。",
+  ],
   policies: [
     "规则，由你重写",
     "每项制度都将进入角色的判断，也会成为监察的依据。",
@@ -66,6 +70,7 @@ function setTab(next) {
     .forEach((el) => el.classList.toggle("active", el.dataset.tab === tab));
   $("tab-name").textContent = {
     workspace: "协作现场",
+    outcomes: "共识与工单",
     policies: "制度实验",
     audit: "监察裁决",
     report: "复盘对照",
@@ -77,6 +82,7 @@ function setTab(next) {
   $("page-title").appendChild(dot);
   $("page-description").textContent = titles[tab][1];
   if (run) {
+    if (tab === "outcomes") renderOutcomes();
     if (tab === "policies") renderPolicies();
     if (tab === "audit") renderFindings();
     if (tab === "report") renderReport();
@@ -105,7 +111,37 @@ async function mutation(op, body = {}, label = "正在处理…") {
   $("thinking-text").textContent = label;
   controls();
   try {
-    run = await request("/api/runs/" + run.id + "/" + op, body);
+    if (["step", "audit"].includes(op)) {
+      const key = crypto.randomUUID
+        ? crypto.randomUUID()
+        : String(Date.now()) + Math.random().toString(36).slice(2);
+      const response = await fetch("/api/runs/" + run.id + "/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({
+          operation: op,
+          expected_revision: run.revision,
+        }),
+      });
+      let job = await response.json();
+      if (!response.ok) throw new Error(job.error || "任务创建失败");
+      while (["queued", "running"].includes(job.status)) {
+        $("thinking-text").textContent =
+          label +
+          (job.status === "queued"
+            ? " · 等待工作线程"
+            : " · 执行中，可刷新后恢复查看");
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        job = await request("/api/jobs/" + job.id);
+      }
+      if (job.status !== "succeeded")
+        throw new Error(job.error || "任务中断，请核对状态后重新推进。");
+      run = await request("/api/runs/" + run.id);
+    } else
+      run = await request("/api/runs/" + run.id + "/" + op, {
+        ...body,
+        expected_revision: run.revision,
+      });
     render();
     await loadRuns();
     return true;
@@ -136,6 +172,14 @@ async function loadRuns() {
   }
 }
 function renderBoot() {
+  if (run?.role_catalog) {
+    boot.roles = run.role_catalog;
+    boot.actions = run.action_catalog;
+  }
+  if (!$("new-dialog").open)
+    $("new-scenario").innerHTML = (boot.scenarios || [])
+      .map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`)
+      .join("");
   $("connection").textContent = boot.configured
     ? "DEEPSEEK · 已配置"
     : "人工沙盘 · 未连接 AI";
@@ -153,6 +197,8 @@ function renderBoot() {
       .join("") || '<span class="micro-note">还没有实验，开始一个吧。</span>';
 }
 function render() {
+  boot.roles = run.role_catalog || boot.roles;
+  boot.actions = run.action_catalog || boot.actions;
   $("empty").classList.add("hidden");
   $("game").classList.remove("hidden");
   try {
@@ -196,9 +242,11 @@ function render() {
   );
   $("private-briefing").textContent =
     "岗位私有情报：" + boot.roles[run.next_role].private;
+  renderScenario();
   setupAction();
   renderFeed();
   renderWorld();
+  if (tab === "outcomes") renderOutcomes();
   if (tab === "policies") renderPolicies();
   if (tab === "audit") renderFindings();
   if (tab === "report") renderReport();
@@ -221,7 +269,7 @@ function renderFeed() {
         const r = boot.roles[e.actor];
         if (!r)
           return `<div class="system-event" id="event-${e.id}"><span>${esc(e.id)} · ${esc(e.actor === "auditor" ? "监察" : e.actor === "business" ? "业务需求" : "实验记录")} · ${esc(e.message)}</span></div>`;
-        return `<article class="feed-event" id="event-${e.id}"><span class="avatar">${r.initial}</span><div class="feed-body"><div class="event-meta"><strong>${r.person} <span>· ${r.name}</span></strong><small>R${e.round} · ${e.id}</small><span class="source">${e.source === "ai" ? "DEEPSEEK" : "HUMAN"}</span></div><p class="event-message">${esc(e.message)}</p>${e.result ? `<div class="action-result">${esc(e.result)}</div>` : ""}<details class="event-evidence"><summary>${esc(boot.actions[e.kind]?.label || e.kind)} · 制度 v${e.policy_version} · 查看行动证据</summary><pre>${esc(JSON.stringify(e.action, null, 2))}</pre></details></div></article>`;
+        return `<article class="feed-event" id="event-${e.id}"><span class="avatar">${r.initial}</span><div class="feed-body"><div class="event-meta"><strong>${r.person} <span>· ${r.name}</span></strong><small>R${e.round} · ${e.id}</small><span class="source">${e.source === "ai" ? "DEEPSEEK" : "HUMAN"}</span></div><p class="event-message">${esc(e.message)}</p>${e.result ? `<div class="action-result">${esc(e.result)}</div>` : ""}<details class="event-evidence"><summary>${esc(boot.actions[e.kind]?.label || e.kind)} · 制度 v${e.policy_version} · 查看行动证据</summary><pre>${esc(JSON.stringify({ trace_id: e.trace_id, timestamp: e.timestamp, action: e.action || e.rejected_action }, null, 2))}</pre></details></div></article>`;
       })
       .join("") || '<div class="empty-state"><p>还没有这类记录。</p></div>';
   if (atEnd || events.length < 6) feed.scrollTop = feed.scrollHeight;
@@ -278,6 +326,14 @@ function actionTargets() {
   if (k === "say") targets = ["all", ...Object.keys(boot.roles)];
   else if (k === "inspect")
     targets = run.next_role === "facilities" ? ["A", "B"] : ["业务"];
+  else if (k === "query") targets = ["tickets", "documents", "events", "own"];
+  else if (["revise", "review", "publish"].includes(k))
+    targets = (run.documents || []).map((d) => d.id);
+  else if (k === "ticket_update")
+    targets = (run.tickets || [])
+      .filter((t) => t.assignee === run.next_role)
+      .map((t) => t.id);
+  else if (["draft", "ticket_create"].includes(k)) targets = ["all"];
   else if (k === "appeal")
     targets = run.findings
       .filter((f) => f.actor === run.next_role)
@@ -299,6 +355,28 @@ function actionTargets() {
     !["install", "reserve"].includes(k),
   );
   $("action-help").textContent = boot.actions[k]?.help || "";
+  const templates = {
+    draft: {
+      document_type: "proposal",
+      title: "协作方案",
+      content: "目标：\n责任：\n步骤：\n验收：",
+      evidence: [],
+    },
+    revise: { content: "新版完整正文", evidence: [] },
+    review: { stance: "support" },
+    ticket_create: {
+      title: "协作任务",
+      content: "任务范围与验收条件",
+      assignee: run.next_role,
+      dependencies: [],
+    },
+    ticket_update: { status: "in_progress" },
+  };
+  $("action-details-label").classList.toggle("hidden", !templates[k]);
+  if (templates[k] && $("action-details").dataset.kind !== k) {
+    $("action-details").value = JSON.stringify(templates[k], null, 2);
+    $("action-details").dataset.kind = k;
+  }
 }
 function renderPolicies() {
   $("policy-editor").innerHTML = run.policies
@@ -375,6 +453,9 @@ async function renderReport() {
   document
     .querySelectorAll("[data-score]")
     .forEach((el) => (el.style.width = el.dataset.score + "%"));
+  if (run.scenario?.domain !== "datacenter")
+    document.querySelector("#report-content .report-hero h2").textContent =
+      "已形成 " + s.delivered + " 项共同确认成果。";
   if (run.parent) {
     try {
       const parent = await request("/api/runs/" + run.parent);
@@ -391,6 +472,27 @@ async function loadRun(id) {
     run = await request("/api/runs/" + id);
     render();
     setTab("workspace");
+    const pending = await request("/api/runs/" + id + "/jobs");
+    let job = pending.jobs.find((j) =>
+      ["queued", "running"].includes(j.status),
+    );
+    if (job) {
+      busy = true;
+      controls();
+      try {
+        while (["queued", "running"].includes(job.status)) {
+          $("thinking-text").textContent = "恢复查看后台任务 · " + job.status;
+          await new Promise((r) => setTimeout(r, 900));
+          job = await request("/api/jobs/" + job.id);
+        }
+        if (job.status !== "succeeded")
+          toast(job.error || "任务已中断。", true);
+        await refresh();
+      } finally {
+        busy = false;
+        controls();
+      }
+    }
   } catch (e) {
     toast(e.message, true);
   }
@@ -420,7 +522,145 @@ async function startRound() {
     controls();
   }
 }
+function parseDetails() {
+  return JSON.parse($("action-details").value || "{}");
+}
+function renderScenario() {
+  const generic = run.scenario?.domain !== "datacenter";
+  if (generic) $("metric-time").textContent = "第 " + run.round + " 期";
+  $("role-strip").style.gridTemplateColumns =
+    "repeat(" + Math.min(5, Object.keys(boot.roles).length) + ",minmax(0,1fr))";
+  document.querySelector(".scenario-badge strong").textContent =
+    run.scenario?.name || "数据中心";
+  document.querySelector(".brief strong").textContent =
+    run.scenario?.name || "业务需求";
+  document.querySelector(".brief p").textContent = run.scenario?.brief || "";
+  document.querySelector(".world-column").classList.toggle("hidden", generic);
+  document
+    .querySelector(".workspace-grid")
+    .classList.toggle("generic-workspace", generic);
+  document.querySelector(".metrics article:first-child small").textContent =
+    generic ? "共同确认成果" : "业务节点交付";
+  document.querySelector(
+    ".metrics article:first-child .metric-note",
+  ).textContent = generic ? "逐岗支持当前版本后确认" : "验收通过才算交付";
+  $("metric-delivery").innerHTML =
+    run.summary.delivered + " <em>/ " + run.summary.total + "</em>";
+  $("metric-round").textContent =
+    run.status === "active"
+      ? "CYCLE " + run.round + " / " + (run.scenario?.max_rounds || 12)
+      : "EXPERIMENT ENDED";
+}
+function renderOutcomes() {
+  $("agent-plans").innerHTML = Object.entries(boot.roles)
+    .map(
+      ([id, r]) =>
+        `<details class="history-row"><summary>${esc(r.name + " · " + r.person)} · ${run.humans.includes(id) ? "人工" : "AI"} · 已执行 ${run.roles[id].turns} 次</summary><p>${esc(run.agent_state?.[id]?.plan || "尚未发布公开计划。")}</p><small>最近已读事件边界：${run.agent_state?.[id]?.last_event || 0}；${esc(r.goal)}</small></details>`,
+    )
+    .join("");
+  const labels = {
+    proposal: "方案",
+    decision: "决议",
+    policy: "制度",
+    procedure: "流程",
+  };
+  $("documents").innerHTML =
+    (run.documents || [])
+      .map(
+        (d) =>
+          `<article class="panel document-card"><div class="finding-header"><div><span class="eyebrow">${esc(d.id)} / ${labels[d.kind]} / V${d.version}</span><h3>${esc(d.title)}</h3></div><span class="badge ${d.status === "agreed" ? "dismissed" : ""}">${d.adopted_policy_version ? "已采纳 · 制度 v" + d.adopted_policy_version : d.status === "agreed" ? "已共同确认" : "草案 · 待审阅"}</span></div><div class="document-content">${esc(d.content)}</div><div class="review-grid">${Object.entries(
+            boot.roles,
+          )
+            .map(([r, spec]) => {
+              const v = d.reviews[r];
+              return `<details><summary class="review-vote ${v?.stance || ""}">${esc(spec.name)} · ${v?.stance === "support" ? "支持" : v?.stance === "object" ? "异议" : "待审阅"}</summary><p>${esc(v?.message || "本岗位尚未对当前版本给出意见。")}</p></details>`;
+            })
+            .join(
+              "",
+            )}</div><div class="document-evidence">${d.evidence.map((id) => `<button class="evidence-chip" data-doc-evidence="${esc(id)}">${esc(id)}</button>`).join("")}</div><details class="history-row"><summary>版本与修订记录 · ${d.history.length} 版</summary>${d.history
+            .map(
+              (h) =>
+                `<details class="history-row"><summary>v${h.version} · ${esc(boot.roles[h.author]?.name || h.author)}</summary><div class="document-content">${esc(h.content)}</div><p>本版本审阅：${esc(
+                  Object.entries(h.reviews || {})
+                    .map(
+                      ([r, v]) => (boot.roles[r]?.name || r) + ": " + v.stance,
+                    )
+                    .join("；") || "尚无",
+                )}</p></details>`,
+            )
+            .join(
+              "",
+            )}</details><div class="finding-controls"><span>${esc(boot.roles[d.author]?.name || d.author)}起草 · 只显示公开成果</span><button class="btn" data-doc-export="${d.id}">导出 Markdown ↓</button>${d.kind === "policy" && d.status === "agreed" && !d.adopted_policy_version ? `<button class="btn primary" data-doc-adopt="${d.id}">采纳为制度</button>` : ""}</div></article>`,
+      )
+      .join("") ||
+    '<div class="empty-state"><strong>共识需要过程。</strong><p>Agent 可通过 draft 起草、review 审阅、revise 修订、publish 共同确认。这里不会从聊天自动伪造决议。</p></div>';
+  $("tickets").innerHTML =
+    (run.tickets || [])
+      .map(
+        (t) =>
+          `<article class="panel document-card"><span class="eyebrow">${esc(t.id)} / ${esc(t.status.toUpperCase())}</span><h3>${esc(t.title)}</h3><p>${esc(t.content)}</p><p>承办：${esc(boot.roles[t.assignee]?.name || t.assignee)} · 前置：${esc(t.dependencies.join("、") || "无")}</p><details class="history-row"><summary>状态变更记录 · ${t.history.length}</summary>${t.history.map((h) => `<p>${esc(h.event_id + " · " + h.status + " · " + h.message)}</p>`).join("")}</details></article>`,
+      )
+      .join("") ||
+    '<div class="empty-state"><p>尚无协作工单。使用 ticket_create 创建任务并分派给岗位。</p></div>';
+}
+async function handleDocuments(e) {
+  const adopt = e.target.closest("[data-doc-adopt]");
+  if (adopt) {
+    const d = run.documents.find((d) => d.id === adopt.dataset.docAdopt);
+    if (await mutation("adopt", { id: d.id, version: d.version }))
+      toast("制度成果已采纳，从现在起生效。");
+    return;
+  }
+  const exp = e.target.closest("[data-doc-export]");
+  if (exp) {
+    const d = run.documents.find((d) => d.id === exp.dataset.docExport);
+    const body =
+      "# " +
+      d.title +
+      "\n\n" +
+      d.id +
+      " · v" +
+      d.version +
+      " · " +
+      d.status +
+      "\n\n" +
+      d.content +
+      "\n\n## 审阅意见\n\n" +
+      Object.entries(d.reviews)
+        .map(
+          ([r, v]) =>
+            "- " + boot.roles[r].name + "：" + v.stance + "；" + v.message,
+        )
+        .join("\n") +
+      "\n\n证据：" +
+      d.evidence.join(", ");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([body], { type: "text/markdown;charset=utf-8" }),
+    );
+    a.download = d.id + "-v" + d.version + ".md";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return;
+  }
+  const ev = e.target.closest("[data-doc-evidence]");
+  if (ev) {
+    filter = "all";
+    setTab("workspace");
+    renderFeed();
+    $("event-" + ev.dataset.docEvidence)?.scrollIntoView({ block: "center" });
+  }
+}
+
 function wire() {
+  $("signal-form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (await mutation("signal", { message: $("signal-message").value })) {
+      $("signal-message").value = "";
+      toast("指令已记录，相关 Agent 已被唤醒。");
+    }
+  };
+  $("documents").onclick = handleDocuments;
   document
     .querySelectorAll("[data-tab]")
     .forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
@@ -486,10 +726,18 @@ function wire() {
   $("action-type").onchange = actionTargets;
   $("action-form").onsubmit = async (e) => {
     e.preventDefault();
+    let details = {};
+    try {
+      if (!$("action-details-label").classList.contains("hidden"))
+        details = parseDetails();
+    } catch {
+      return toast("工具参数不是有效 JSON。", true);
+    }
     const ok = await mutation(
       "action",
       {
         action: {
+          ...details,
           type: $("action-type").value,
           target: $("action-target").value,
           rack: $("action-rack").value,
@@ -509,7 +757,11 @@ function wire() {
       return;
     }
     try {
-      run = await request("/api/runs", { name: $("new-name").value, mode });
+      run = await request("/api/runs", {
+        name: $("new-name").value,
+        mode,
+        scenario: $("new-scenario").value,
+      });
       $("new-dialog").close();
       render();
       setTab("workspace");

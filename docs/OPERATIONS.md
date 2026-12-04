@@ -41,3 +41,13 @@ UI 密钥仅保存在当前进程的会话字典；环境变量密钥可供所�
 409 表示同一对局正在执行其他写操作。等待当前请求结束，刷新后重试。
 
 密钥泄露时在服务商处撤销，替换环境或会话配置；不要把新密钥写进 issue、PR 或仓库。
+
+## v0.2 运行变更（优先于上文 v0.1 说明）
+
+需先 `python -m pip install -r requirements.lock`，默认入口已改用 FastAPI/Uvicorn。旧 make_server 仅用于兼容性检查，不是推荐的服务入口。一个应用进程内启动两条持久队列执行线程；禁止直接配置多 worker 共用同一 SQLite 运行器。
+
+ASGI 的模型操作使用 POST /api/runs/{id}/jobs、Idempotency-Key 和轮询 GET /api/jobs/{id}。旧同步 /step、/audit 在 ASGI 入口被拒绝，避免 HTTP 并发绕过任务并发限制。读事件使用 /api/runs/{id}/events?after=N，最多 100 条。
+
+服务重启将 running 任务标记 interrupted，不自动重放；queued 任务可重新领取，执行时检查创建时的世界版本。API 调用之前持久化次数，但已发出且未返回 usage 的请求仍可能收费。快照与任务终态之间存在崩溃窗口，必须先核对世界再决定重试。
+
+场景文件打包进 Docker，requirements.lock 作为依赖安装输入。此前“零运行依赖”不再适用。

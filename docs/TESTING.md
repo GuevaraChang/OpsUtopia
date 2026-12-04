@@ -31,3 +31,11 @@ OPSUTOPIA_URL=http://127.0.0.1:3001 node tests/browser.cjs
 ## 当前未验证或不保证
 
 Docker 镜像已在开发环境完成构建与启动检查，部署平台仍需复核；没有宣称跨浏览器多人、生产大并发、严格制度因果推断或真实设备协议仿真。外部预览是否可达需独立检查配置与服务。
+
+## v0.2
+
+先安装 requirements.lock。新增测试覆盖 FastAPI 请求、后台任务、幂等键、重启中断、版本比较、事件分页、跨场景角色、文档审阅/异议/修订失效、显式制度采纳、工单归属与依赖。
+
+性能样本为临时数据库中的合成负载，不消耗模型、不代表公网吞吐：60 局 × 101 条事件，100 次顺序列表读取及 100 次 50 条事件读取。记录 p50/p95，并明确开发机器和 SQLite 单实例限制。脚本见 tests/benchmark.py。
+
+非运维共识成果浏览器回归：`CHROMIUM_PATH=/usr/bin/chromium node tests/consensus.cjs`（路径按本机配置，未指定则使用 Playwright 自带 Chromium）。

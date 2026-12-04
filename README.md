@@ -1,91 +1,92 @@
 # OpsUtopia · 运维乌托邦
 
-**Better rules. Better ops.**
+**Better rules. Better ops.** 一个可观察、可介入、可扩展场景的多 Agent 协作沙盘。
 
-一个可运行的个人多智能体运维实验室。五类专业角色在共享世界中协商、执行、提出异议；你可以接管任何岗位、发布制度，由独立 AI 监察引用证据，再亲自裁决与处理申诉。
+角色可以由真实 AI 或人接管。他们查询虚拟业务系统、创建工单、协商、采取行动，并形成独立的方案、决议、制度草案与流程。你可以看到公开计划、对话、工具结果、异议、修订、共同确认和监察证据，不展示模型内部思维链。
 
-这不是预写分支剧情，也不会用离线脚本冒充 AI。没有 API 时可以完整进行人工角色操作；角色自主决策和语义监察需要真实 DeepSeek API。
+![协作成果](docs/screenshots/consensus.png)
 
-![OpsUtopia 协作现场](docs/screenshots/workspace.png)
+## 快速运行
 
-## 第一位玩家：快速开始
-
-需要 Python 3.12+。运行时仅使用标准库，无需 pip 安装依赖。
+需要 Python 3.12+，v0.2 起实际使用 FastAPI / Uvicorn / Pydantic。依赖锁定在 requirements.lock。
 
 ```bash
 git clone https://github.com/GuevaraChang/OpsUtopia.git
 cd OpsUtopia
+python -m venv .venv
+# Linux / macOS
+. .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.lock
 python -m opsutopia.server
 ```
 
-在本机浏览器打开 `http://127.0.0.1:3001`。
+本机打开 `http://127.0.0.1:3001`。在「模型设置」输入自己的 DeepSeek key，或启动前配置环境变量 DEEPSEEK_API_KEY / DEEPSEEK_MODEL。默认模型 deepseek-flash。UI 输入的 key 只保留在服务端当前会话内存，不写浏览器存储、Git 或导出。程序不自动加载 .env；Docker compose 使用 env_file。
 
-1. 点击「模型设置」，输入自己的 DeepSeek 密钥，模型默认 `deepseek-flash`。密钥仅保留在该后端进程的当前会话内存中；重启后需重新输入。
-2. 或在启动前通过环境变量配置 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL`。环境变量配置可供本服务的所有已授权会话使用。
-3. 新建「AI 自主协作」实验，点击「推进下一行动」或「运行一轮」。每轮五个岗位，按网络→安全→系统→动力→总管顺序行动。
-4. 点击岗位卡切换为人工接管；轮到该岗位时，选择工具、目标和说明，执行真实行动。
-5. 在「制度实验」编辑条款并发布新版本；「监察裁决」调用 AI 检查证据，确认或驳回建议。
-6. 在「复盘对照」结束、导出或从当前快照创建分支，试试另一套制度。
+## 你可以看见与参与什么
 
-服务端**不会自动读取 `.env`**。容器使用 compose 的 `env_file`；本机需自行导出变量或通过 UI 配置。不在仓库中保存真实密钥。
+- **协作现场**：公开对话、专业判断、查询结果、真实操作、失败反馈及观察者指令。
+- **共识与工单**：独立文档的完整正文、证据、逐岗意见、修订历史；工单责任、依赖、状态与履历。
+- **制度实验**：自然语言制度，版本明确；AI 共同确认的制度仍由玩家显式采纳后生效。
+- **监察裁决**：模型引用证据提出疑点；人工确认、申诉和撤销，不能用新制度追溯处罚。
+- **复盘对照**：自动存档、实验分支与 JSON 导出；文档还可导出 Markdown。
 
-## 可以玩什么
+AI 的消息不等于操作完成。方案不会由界面自动伪造为共识；所有指定岗位必须支持同一版本，没有未解决异议，才能共同确认。修订后支持意见失效，旧版意见仍保留。
 
-**CASE 001：周五的最后一次变更**
+## 两个内置场景
 
-18:00 前交付两台服务器，预算 2400。A 柜台账与实际电力余量有差异，B 柜存在替代方案。网络、安全、系统、动力、总管掌握不同的初始情报。没有唯一的预写对话或固定批准顺序：制度约束由角色理解、监察事后核对；资源、预算、角色工具及交付验收由程序维护。
+| 场景 | 岗位与实际机制 |
+|---|---|
+| 数据中心 · 周五扩容 | 网络、安全、系统、动力、总管；容量、预算、设备安装与验收，加通用工单/文档 |
+| 产品工作室 · 一起发布 | 产品、设计、研发、测试、合规；通用工单、发布方案、流程与制度审阅，无机柜/网络工具 |
 
-- 两台设备的上架/迁移、网络配置、系统基线、安全策略和最终验收。
-- 自主协商、公开检查、专业意见、机位预约、申诉和等待。
-- 自然语言制度及完整版本历史，新制度不追溯处罚旧行为。
-- 证据约束的 AI 监察，处罚需人工确认，撤销后恢复扣分。
-- SQLite 自动存档、浏览器会话隔离、实验分支和 JSON 导出。
-- 每局最多 80 次模型请求，失败与纠正请求计数；无隐式无限重试。
+新建实验可选择场景。公开目标与岗位情报不同，Agent 通过查询和交流协作；真人可以接管任一岗位。AI 使用持久 ready 队列，消息/状态变化唤醒相关角色；人工模式保留轮流扮演。模型请求通过持久后台任务执行，刷新不会重发请求。
 
-**边界**：当前是单浏览器个人沙盘，不是跨浏览器多人联机；可以轮流接管五岗。它不连接真实设备，不执行 shell，不是生产变更平台。AI 发言中的技术细节不是自动实现的网络仿真：后端只实现界面所示的状态模型。自然语言“30 天权限到期”等承诺可以被监察讨论，但尚未实现细粒度 ACL、凭据到期、真实流量或日级时钟。业务的“分阶段交付”可以协商，但当前两节点目标不会被一句发言改写。
-
-## 技术结构
+## 开源扩展与架构
 
 ```text
-web/                 原生 HTML / CSS / JavaScript，协作、制度、监察、复盘四个视图
-opsutopia/world.py   权威事实、角色工具、物理/预算约束、制度版本、裁决与考核
-opsutopia/agents.py  DeepSeek JSON 协议、角色/监察提示词、超时与错误脱敏
-opsutopia/storage.py SQLite 存档、会话所有权、对局互斥锁
-opsutopia/server.py  HTTP 路由、AI 调度、会话、安全边界与请求计量
-tests/              模拟规则、HTTP 集成与浏览器交互检查
-docs/               设计、架构、开发与部署说明
+web/                     观察与介入界面
+opsutopia/asgi.py         FastAPI 传输、安全边界、命令与后台任务接口
+opsutopia/server.py       应用用例；旧 HTTP 适配器保留兼容测试
+opsutopia/core/           通用协作、调度、任务执行、协议和关联追踪
+opsutopia/domains/        运维 / 通用协作领域适配器及注册表
+opsutopia/scenarios.py    场景加载、验证、存档兼容
+scenarios/*.json          角色、目标、制度、共同确认范围、周期上限
+opsutopia/agents.py       模型适配与岗位/监察提示词
+opsutopia/storage.py      SQLite、版本比较、事件索引、任务幂等与恢复状态
 ```
 
-模型只提交结构化行动，不能直接更改世界。执行入口校验专业工具和事实条件；监察引用的事件/条款/版本也要经过程序验证。详细阅读：[设计说明](docs/DESIGN.md)、[代码与数据流](docs/ARCHITECTURE.md)、[部署与运维](docs/OPERATIONS.md)。
+只改组织、目标与制度，可以新增 coordination 场景 JSON。新增物流库存、电力或其他实际机制，需要实现并注册领域适配器，不能只改 prompt 冒充真实仿真。场景配置随存档保存，修改场景文件不会改写已有对局。
 
-## 检查
+详细阅读：[v0.2 架构与成熟方案参考](docs/ARCHITECTURE_V2.md) · [场景扩展指南](docs/SCENARIOS.md) · [设计理念](docs/DESIGN.md) · [部署](docs/OPERATIONS.md) · [验证](docs/VALIDATION.md)。
+
+当前实际采用 FastAPI/Uvicorn/Pydantic；研究了 LangGraph、Temporal、Mesa 与 OpenTelemetry 的相关模式，但**没有把它们列为已集成的工作流/仿真平台**。具体取舍、已实现能力和迁移触发条件在架构文档中列明。
+
+## 运行边界与成本
+
+这是可恢复的**单实例个人实验室**，不是已完成的分布式多人服务器。一个进程、两条后台执行线程、最多 64 个排队/执行任务；同一世界串行提交。SQLite 状态比较和任务索引保护写入，不应启动多个 Uvicorn worker 共享此执行器。
+
+每局最多 80 次模型请求（失败也计数），最多一次纠正，不静默切换到预写角色。上下文按预算选取摘要，正文可按对象查询；监察分批处理。Token 计量来自 provider usage，不是费用账单。
+
+运行中的模型调用遇到服务重启会标记 interrupted，不自动重放可能已经收费的请求。刷新核对世界状态后再决定是否重新推进；不承诺外部 API exactly-once。
+
+没有跨浏览器多人房间、真实网络设备连接、完整 ACL/到期执行、施工时长物理仿真、统计制度因果推断或完整事件溯源。跨场景扩展不代表任意现实世界模型已经存在。
+
+## 检查与 Docker
 
 ```bash
 python -m unittest discover -s tests -v
-python -m compileall -q opsutopia
 node --check web/app.js
+# 可选浏览器检查（需要 Node、Playwright、Chromium）
+OPSUTOPIA_URL=http://127.0.0.1:3001 node tests/browser.cjs
 ```
-
-可选浏览器检查需要 Node.js 和 Playwright；详见 [测试说明](docs/TESTING.md)。常规测试使用假的 provider 响应，只测试系统行为，不伪装成实际模型质量验证。
-
-## Docker
 
 ```bash
 cp .env.example .env
-# 编辑 .env，设置密钥和访问口令；不要提交该文件。
+# 填入 key 和私有访问口令，切勿提交
 docker compose up --build -d
 ```
 
-默认只映射到主机 `127.0.0.1:3001`。数据库与会话签名文件保存在命名卷中。对外访问应配置 HTTPS 反向代理并设置 `OPSUTOPIA_ACCESS_TOKEN`。这是单进程实验版，未实现多租户账户、生产级限流和后台任务队列。
-
-## 数据与成本
-
-对话、行动、制度和监察材料会发送到所配置的 DeepSeek 模型。请只使用虚构场景数据。Tokens 取自服务商返回的 usage；失败请求的真实收费可能未返回，不是账单。最多一次纠正，API 失败不会静默切成脚本角色。
-
-首次运行会生成 `data/opsutopia.sqlite` 和签名密钥 `data/opsutopia.secret`；两者都需要保留以恢复浏览器拥有的对局。密钥、数据库、签名文件均被 Git 忽略。
-
-## 后续方向
-
-异步可取消的智能体调度、显式业务合同与临时权限模型、更丰富的资源与任务、可校准的角色偏好、严格的快照对照、多人房间。当前不把单次对局差异解释为制度因果结论。
+compose 默认仅映射本机 127.0.0.1:3001。外部访问须配置 HTTPS 和 OPSUTOPIA_ACCESS_TOKEN；不要将个人实验服务裸露为公共 API。data/ 中的数据库及签名密钥应一起备份。发给 DeepSeek 的内容包括虚构对局、制度与证据，请勿输入不适合交给模型服务商的数据。
 
 MIT License。

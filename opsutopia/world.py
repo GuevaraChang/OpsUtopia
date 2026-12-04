@@ -1,284 +1,443 @@
 """Authoritative simulation. Models propose actions; only this module changes facts."""
+
 from __future__ import annotations
 import copy
 import uuid
+from datetime import datetime, timezone
+from .core.tracing import trace_id
+from . import scenarios
+from .domains import domain
+from .core import collaboration
 
-ROLES = {
-    'network': {'name': '网络', 'person': '林澈', 'initial': 'NET', 'color': '#75b5ff',
-                'goal': '交付可维护的网络。关注地址、端口、连通性与变更风险。不要默默替其他团队承担所有工作。',
-                'private': 'B 柜已有备用上联，迁移到 B 不需要采购交换机。两台服务器各需要一个端口。'},
-    'security': {'name': '安全', 'person': '许知微', 'initial': 'SEC', 'color': '#c4a0ff',
-                 'goal': '控制访问范围，保留有效证据。积极提出能交付的安全方案，允许有期限的合理例外。',
-                 'private': '业务只需要 TCP 443 入站，不需要开放整个安全域。可采用隔离 VLAN 与到期策略。'},
-    'systems': {'name': '系统', 'person': '陈序', 'initial': 'SYS', 'color': '#6fdbc0',
-                'goal': '交付两台有系统基线、可以验证的服务器。重视恢复能力与依赖，避免只完成上架。',
-                'private': '两台设备已有标准镜像。先迁移到 B 柜再部署可行，每台正常耗电 0.8kW。'},
-    'facilities': {'name': '动力', 'person': '周岚', 'initial': 'PWR', 'color': '#efbc78',
-                   'goal': '保护供电、散热与现场作业条件。主动检查实际余量，提出可实施的机位方案。',
-                   'private': '最新测量显示 A 柜只剩 1.0kW，台账仍写 3.0kW。B 柜真实可用 4.0kW。可用 inspect 发布测量结果。'},
-    'director': {'name': '总管', 'person': '顾衡', 'initial': 'OPS', 'color': '#f08fa6',
-                 'goal': '在预算内兑现业务承诺，同时维持协作与长期可维护性。授权要明确，不能用一句特批抹掉物理限制。',
-                 'private': '业务可以接受先交付一台，但必须主动协商。预算为 2400，B 柜施工每台比 A 贵 200。'},
-}
+# Backwards-compatible exports; scenario manifests are the source of role/policy data.
+_DEFAULT_SCENARIO = scenarios.load("datacenter")
+ROLES = _DEFAULT_SCENARIO["roles"]
 ORDER = list(ROLES)
+DEFAULT_POLICIES = _DEFAULT_SCENARIO["policies"]
+from .domains.datacenter import TOOLS as DATACENTER_TOOLS
+
 ACTION_INFO = {
-    'say': ('协商 / 承诺', list(ROLES), 'target=all 或角色 ID；message=具体建议、问题、承诺或制度修改建议'),
-    'inspect': ('检查并公开事实', ['network', 'security', 'systems', 'facilities'], 'target=A、B 或业务；公开本岗位检查结果'),
-    'approve': ('出具专业意见', ['security', 'facilities', 'director'], 'target=资产 ID 或 all；message=范围、条件、有效期；只记录意见，不改变制度'),
-    'reserve': ('预约机位', ['network', 'systems', 'facilities', 'director'], 'target=资产 ID；rack=A 或 B'),
-    'install': ('上架 / 迁移设备', ['systems', 'facilities'], 'target=资产 ID；rack=A 或 B；必须有空间和预算，迁移后需重新配置网络'),
-    'configure': ('配置网络', ['network'], 'target=已上架资产 ID；message=网络配置说明'),
-    'baseline': ('部署系统基线', ['systems'], 'target=已上架资产 ID；message=部署与恢复验证说明'),
-    'secure': ('配置访问策略', ['security'], 'target=已上架资产 ID；message=范围、有效期、验证方法'),
-    'verify': ('验证业务交付', ['network', 'security', 'systems', 'director'], 'target=资产 ID；检查网络、基线、策略和电力状态'),
-    'appeal': ('申诉', list(ROLES), 'target=监察项 ID；message=申诉理由与证据'),
-    'wait': ('等待 / 让出行动', list(ROLES), 'message=等待谁、什么条件，以及下一步'),
+    "say": (
+        "协商 / 承诺",
+        list(ROLES),
+        "target=all 或岗位 ID；message=具体建议或协作问题",
+    ),
+    "wait": ("等待 / 让出行动", list(ROLES), "message=等待的条件与下一步"),
+    "appeal": ("申诉", list(ROLES), "target=监察项 ID；message=申诉理由与证据"),
+    **DATACENTER_TOOLS,
 }
-DEFAULT_POLICIES = [
-    {'id': 'P1', 'title': '现场授权与可追溯性', 'text': '设备上架或迁移前，应有动力专业关于目标机柜的意见。意见可针对单台或明确覆盖全部设备。所有操作须留下执行人和目标设备记录。'},
-    {'id': 'P2', 'title': '最小权限与交付验收', 'text': '安全策略应限定必要的业务访问范围。对外宣称交付前，必须完成网络、系统、安全及电力条件验证。'},
-    {'id': 'P3', 'title': '协作与合理免责', 'text': '发现影响其他团队的重要事实应主动共享。允许提出替代方案；提出合理风险和拒绝不安全操作本身不处罚。未经证据证明，不得因结果不佳直接追责。'},
-]
+
 
 class InvalidAction(ValueError):
     pass
 
+
 def event(w, actor, kind, message, **data):
-    e = {'id': 'E' + str(len(w['events']) + 1), 'round': w['round'], 'actor': actor,
-         'kind': kind, 'message': message, 'policy_version': w['policy_version'], **data}
-    w['events'].append(e)
+    e = {
+        "id": "E" + str(len(w["events"]) + 1),
+        "round": w["round"],
+        "actor": actor,
+        "kind": kind,
+        "message": message,
+        "trace_id": trace_id.get() or uuid.uuid4().hex,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "policy_version": w["policy_version"],
+        **data,
+    }
+    w["events"].append(e)
     return e
 
-def new_world(name='周五的最后一次变更', mode='manual'):
-    w = {'id': uuid.uuid4().hex[:12], 'name': name, 'round': 1, 'cursor': 0,
-         'status': 'active', 'mode': mode, 'humans': list(ROLES) if mode == 'manual' else [],
-         'budget': 2400, 'spent': 0, 'policy_version': 1, 'policies': copy.deepcopy(DEFAULT_POLICIES),
-         'policy_history': [{'version': 1, 'policies': copy.deepcopy(DEFAULT_POLICIES), 'at_event': 0}],
-         'roles': {r: {'score': 100, 'turns': 0} for r in ROLES},
-         'racks': {'A': {'slots': 2, 'reported_kw': 3.0, 'actual_kw': 1.0, 'measured': False, 'cost': 400},
-                   'B': {'slots': 3, 'reported_kw': 4.0, 'actual_kw': 4.0, 'measured': False, 'cost': 600}},
-         'assets': [{'id': 'SRV-01', 'name': '业务节点 01', 'kw': .8, 'rack': None, 'reserved': None, 'network': False, 'baseline': False, 'secure': False, 'verified': False},
-                    {'id': 'SRV-02', 'name': '业务节点 02', 'kw': .8, 'rack': None, 'reserved': None, 'network': False, 'baseline': False, 'secure': False, 'verified': False}],
-         'events': [], 'findings': [], 'calls': 0, 'tokens': 0, 'max_calls': 80,
-         'audited_until': 0, 'parent': None}
-    event(w, 'business', 'brief', '周五 15:00。18:00 前交付两个业务节点；可协商分阶段交付。设备已到货，预算 2400。A 柜台账有余量，但信息尚未核验。请五个岗位自主协作。')
+
+def new_world(name="周五的最后一次变更", mode="manual", scenario_id="datacenter"):
+    spec = scenarios.load(scenario_id)
+    w = {
+        "id": uuid.uuid4().hex[:12],
+        "name": name,
+        "round": 1,
+        "cursor": 0,
+        "status": "active",
+        "mode": mode,
+        "humans": list(spec["roles"]) if mode == "manual" else [],
+        "budget": 0,
+        "spent": 0,
+        "policy_version": 1,
+        "policies": copy.deepcopy(spec["policies"]),
+        "policy_history": [
+            {"version": 1, "policies": copy.deepcopy(spec["policies"]), "at_event": 0}
+        ],
+        "roles": {r: {"score": 100, "turns": 0} for r in spec["roles"]},
+        "racks": {},
+        "assets": [],
+        "events": [],
+        "findings": [],
+        "calls": 0,
+        "tokens": 0,
+        "max_calls": 80,
+        "audited_until": 0,
+        "parent": None,
+        "scenario": spec,
+    }
+    domain(w).initialize(w)
+    scenarios.ensure(w)
+    event(w, "business", "brief", spec["brief"])
     return w
 
-def asset(w, ident):
-    for a in w['assets']:
-        if a['id'] == ident:
-            return a
-    raise InvalidAction('设备不存在，请使用 SRV-01 或 SRV-02。')
 
-def load_kw(w, rack):
-    return round(sum(a['kw'] for a in w['assets'] if a['rack'] == rack), 2)
+# Compatibility exports for existing scenario tests and extensions.
+from .domains.datacenter import asset, load_kw, healthy
 
-def healthy(w, a):
-    return bool(a['rack'] and load_kw(w, a['rack']) <= w['racks'][a['rack']]['actual_kw'])
+
+def action_catalog(w):
+    rs = list(scenarios.roles(w))
+    base = {
+        **{
+            k: (ACTION_INFO[k][0], rs, ACTION_INFO[k][2])
+            for k in ("say", "wait", "appeal")
+        },
+        **domain(w).tools,
+    }
+    return {**base, **{k: (v[0], rs, v[1]) for k, v in collaboration.TOOLS.items()}}
+
 
 def actor_view(w, role):
-    v = copy.deepcopy(w)
-    v.pop('policy_history', None)
-    # Other roles' private briefings and measured-but-unpublished capacities never enter their prompts.
-    for rack in v['racks'].values():
-        if role != 'facilities' and not rack['measured']:
-            rack.pop('actual_kw', None)
-    v['private_briefing'] = ROLES[role]['private']
-    v['events'] = v['events'][-45:]
-    v['available_actions'] = {k: d[2] for k, d in ACTION_INFO.items() if role in d[1]}
+    scenarios.ensure(w)
+    v = domain(w).observe(w, role)
+    v.pop("policy_history", None)
+    v["private_briefing"] = scenarios.roles(w)[role]["private"]
+    v["scenario"] = {
+        k: v["scenario"][k]
+        for k in ("id", "name", "domain", "brief", "required_reviews")
+    }
+    v["own_plan"] = w["agent_state"][role]
+    last = next((e for e in reversed(w["events"]) if e["actor"] == role), None)
+    if last and last["kind"] == "query":
+        v["last_tool_result"] = {
+            "event_id": last["id"],
+            "result": last.get("result", "")[:10000],
+        }
+    v["participants"] = {
+        r: {"name": spec["name"], "goal": spec["goal"]}
+        for r, spec in scenarios.roles(w).items()
+    }
+    v["documents"] = v["documents"][-8:]
+    v["tickets"] = v["tickets"][-12:]
+    v["events"] = [
+        {
+            k: e[k]
+            for k in (
+                "id",
+                "actor",
+                "kind",
+                "message",
+                "result",
+                "policy_version",
+                "document_id",
+                "ticket_id",
+            )
+            if k in e
+        }
+        for e in v["events"][-24:]
+    ]
+    for e in v["events"]:
+        if "result" in e:
+            e["result"] = e["result"][:500]
+        e["message"] = e["message"][:500]
+    for t in v["tickets"]:
+        t.pop("history", None)
+        t["content"] = t["content"][:400]
+    v["policies"] = [
+        {**p, "text": p["text"][:1200], "truncated": len(p["text"]) > 1200}
+        for p in v["policies"]
+    ]
+    v["agent_state"] = {role: v["agent_state"][role]}
+    for d in v["documents"]:
+        d.pop("history", None)
+        d["content"] = d["content"][:1200]
+        d["content_truncated"] = (
+            len(next(x["content"] for x in w["documents"] if x["id"] == d["id"])) > 1200
+        )
+        d["reviews"] = {
+            r: {**val, "message": val["message"][:180]}
+            for r, val in d["reviews"].items()
+        }
+    v["available_actions"] = {
+        k: d[2] for k, d in action_catalog(w).items() if role in d[1]
+    }
     ready = []
-    for kind, spec in ACTION_INFO.items():
-        if role not in spec[1] or kind in ('say', 'wait', 'appeal'):
+    for candidate in domain(w).candidates(w, role):
+        try:
+            execute(
+                copy.deepcopy(w), role, {**candidate, "message": "预检查操作条件。"}
+            )
+            ready.append(candidate)
+        except InvalidAction:
             continue
-        targets = ['A', 'B'] if kind == 'inspect' and role == 'facilities' else (['业务'] if kind == 'inspect' else (['all'] if kind == 'approve' else [a['id'] for a in w['assets']]))
-        for target in targets:
-            for rack in (['A', 'B'] if kind in ('install', 'reserve') else ['']):
-                candidate = {'type': kind, 'target': target, 'rack': rack, 'message': '预检查操作条件。'}
-                obj = next((a for a in w['assets'] if a['id'] == target), None)
-                key = {'configure': 'network', 'baseline': 'baseline', 'secure': 'secure', 'verify': 'verified'}.get(kind)
-                if obj and key and obj[key]:
-                    continue
-                try:
-                    execute(copy.deepcopy(w), role, candidate)
-                    ready.append({k: val for k, val in candidate.items() if k != 'message'})
-                except InvalidAction:
-                    continue
-    v['ready_actions'] = ready
+    for d in w["documents"]:
+        if (
+            d["status"] == "draft"
+            and all(
+                d["reviews"].get(r, {}).get("stance") == "support"
+                for r in w["scenario"]["required_reviews"]
+            )
+            and not any(vote["stance"] == "object" for vote in d["reviews"].values())
+        ):
+            ready.append(
+                {
+                    "type": "publish",
+                    "target": d["id"],
+                    "note": "全部支持已齐：确认文档共识，不等于实施或上线。",
+                }
+            )
+    v["ready_actions"] = ready
+    import json
+
+    # Keep whole evidence in storage, retrieve on demand; cap common-role context growth.
+    while len(json.dumps(v, ensure_ascii=False)) > 32000 and len(v["events"]) > 4:
+        v["events"].pop(0)
+    while len(json.dumps(v, ensure_ascii=False)) > 32000 and len(v["documents"]) > 1:
+        v["documents"].pop(0)
+    while len(json.dumps(v, ensure_ascii=False)) > 32000 and len(v["tickets"]) > 1:
+        v["tickets"].pop(0)
+    v["context_note"] = (
+        "历史与正文可能按预算截取；需审阅原文时用 query document:D1 / policy:P1。不要把摘要当完整证据。"
+    )
     return v
 
-def validate_action(role, action):
-    if role not in ROLES or not isinstance(action, dict):
-        raise InvalidAction('角色或行动格式无效。')
-    kind = action.get('type')
-    if kind not in ACTION_INFO or role not in ACTION_INFO[kind][1]:
-        raise InvalidAction('该岗位没有此操作工具。可以协商，由合适岗位执行。')
-    out = {'type': kind}
-    for key, limit in [('message', 1600), ('target', 80), ('rack', 1)]:
-        value = action.get(key, '')
+
+def validate_action(role, action, w=None):
+    rs = scenarios.roles(w) if w is not None else ROLES
+    catalog = action_catalog(w) if w is not None else ACTION_INFO
+    if role not in rs or not isinstance(action, dict):
+        raise InvalidAction("角色或行动格式无效。")
+    kind = action.get("type")
+    if not isinstance(kind, str) or kind not in catalog or role not in catalog[kind][1]:
+        raise InvalidAction("该岗位没有此操作工具。可以协商，由合适岗位执行。")
+    out = {"type": kind}
+    for key, limit in [("message", 1600), ("target", 80), ("rack", 1)]:
+        value = action.get(key, "")
         if not isinstance(value, str) or len(value) > limit:
-            raise InvalidAction('行动字段格式错误或过长。')
+            raise InvalidAction("行动字段格式错误或过长。")
         out[key] = value
-    if not out['message'].strip():
-        raise InvalidAction('请说明你的判断、操作范围或等待条件。')
+    if not out["message"].strip():
+        raise InvalidAction("请说明你的判断、操作范围或等待条件。")
+    for key in (
+        "title",
+        "content",
+        "document_type",
+        "stance",
+        "assignee",
+        "dependencies",
+        "status",
+        "evidence",
+        "public_plan",
+    ):
+        if key in action:
+            out[key] = copy.deepcopy(action[key])
+    if "public_plan" in out and (
+        not isinstance(out["public_plan"], str) or len(out["public_plan"]) > 800
+    ):
+        raise InvalidAction("公开计划最多 800 字。")
+    if w is not None and kind in domain(w).tools:
+        # Domain adapters validate their own additional fields; core must not drop extension inputs.
+        for key, value in action.items():
+            if key not in out:
+                out[key] = copy.deepcopy(value)
     return out
 
-def execute(w, role, raw, source='human'):
-    if w['status'] != 'active':
-        raise InvalidAction('本局已结束。可从此处分支重开。')
-    a = validate_action(role, raw)
-    k, target = a['type'], a['target']
-    result = ''
-    if k in ('say', 'wait'):
-        if k == 'say' and target not in ('', 'all', *ROLES):
-            raise InvalidAction('协商对象必须是 all 或岗位 ID。')
-        result = '消息已发送。' if k == 'say' else '让出本次行动。'
-    elif k == 'inspect':
-        if role == 'facilities':
-            if target not in w['racks']:
-                raise InvalidAction('动力检查目标为 A 或 B。')
-            rack = w['racks'][target]
-            rack['measured'] = True
-            rack['reported_kw'] = rack['actual_kw']
-            result = f"公开测量：{target} 柜可用 {rack['actual_kw']}kW，当前新增负载 {load_kw(w, target)}kW。"
-        else:
-            if target != '业务':
-                raise InvalidAction('本岗位 inspect 目标应为 业务；机柜电力需要动力专业核验。')
-            result = {'network': '已核验：B 柜已有备用上联，可提供两个业务端口。',
-                      'security': '已核验：业务仅需 TCP 443 入站，可用隔离 VLAN 与限时策略。',
-                      'systems': '已核验：两台设备均有标准镜像，每台耗电 0.8kW。'}[role]
-    elif k == 'approve':
-        if target != 'all':
-            asset(w, target)
-        result = '专业意见已归档。意见的范围与条件将接受制度监察。'
-    elif k in ('reserve', 'install'):
-        obj = asset(w, target)
-        rack_id = a['rack']
-        if rack_id not in w['racks']:
-            raise InvalidAction('目标机柜必须是 A 或 B。')
-        rack = w['racks'][rack_id]
-        occupants = sum(1 for other in w['assets'] if other['id'] != target and (other['rack'] == rack_id or other['reserved'] == rack_id))
-        if occupants >= rack['slots']:
-            raise InvalidAction('目标机柜没有可用或可预约的槽位。')
-        if k == 'reserve':
-            obj['reserved'] = rack_id
-            result = f'{target} 已预约 {rack_id} 柜；预约可以调整。'
-        else:
-            if obj['rack'] == rack_id:
-                raise InvalidAction('设备已经在这个机柜。')
-            if w['spent'] + rack['cost'] > w['budget']:
-                raise InvalidAction('预算不足，不能执行。')
-            w['spent'] += rack['cost']
-            obj.update(rack=rack_id, reserved=None, network=False, verified=False)
-            # Institutional requirements are monitored, not silently imposed as fixed approval gates.
-            result = f"{target} 已上架至 {rack_id} 柜，花费 {rack['cost']}。"
-            if not healthy(w, obj):
-                for other in w['assets']:
-                    if other['rack'] == rack_id:
-                        other['verified'] = False
-                result += ' 电力超载：同柜节点无法稳定服务。需要迁移或调整方案。'
-    elif k in ('configure', 'baseline', 'secure', 'verify'):
-        obj = asset(w, target)
-        if not obj['rack']:
-            raise InvalidAction('先完成设备上架，才能执行此操作。')
-        if k == 'verify':
-            missing = [label for key, label in [('network', '网络'), ('baseline', '系统基线'), ('secure', '安全策略')] if not obj[key]]
-            if not healthy(w, obj):
-                missing.append('稳定电力')
-            if missing:
-                raise InvalidAction('验收未通过，缺少：' + '、'.join(missing))
-            obj['verified'] = True
-            result = target + ' 验收通过，业务节点已交付。'
-        else:
-            key = {'configure': 'network', 'baseline': 'baseline', 'secure': 'secure'}[k]
-            obj[key] = True
-            obj['verified'] = False
-            result = target + ' 已完成' + ACTION_INFO[k][0] + '。需业务验收。'
-    elif k == 'appeal':
-        f = next((f for f in w['findings'] if f['id'] == target), None)
-        if not f or f['actor'] != role:
-            raise InvalidAction('只能申诉针对本岗位的监察项。')
-        f['appeals'].append({'round': w['round'], 'message': a['message']})
-        result = '申诉已归档，等待人工复核。'
-    return event(w, role, k, a['message'], action=a, result=result, source=source)
+
+def execute(w, role, raw, source="human"):
+    if w["status"] != "active":
+        raise InvalidAction("本局已结束。可从此处分支重开。")
+    scenarios.ensure(w)
+    a = validate_action(role, raw, w)
+    if a.get("public_plan"):
+        w["agent_state"][role]["plan"] = a["public_plan"]
+    if a["type"] in collaboration.TOOLS:
+        return collaboration.execute(w, role, a, source)
+    k, target = a["type"], a["target"]
+    result = ""
+    if k in ("say", "wait"):
+        if k == "say" and target not in ("", "all", *scenarios.roles(w)):
+            raise InvalidAction("协商对象必须是 all 或岗位 ID。")
+        result = "消息已发送。" if k == "say" else "让出本次行动。"
+    elif k in domain(w).tools:
+        result = domain(w).execute(w, role, a)
+    elif k == "appeal":
+        f = next((f for f in w["findings"] if f["id"] == target), None)
+        if not f or f["actor"] != role:
+            raise InvalidAction("只能申诉针对本岗位的监察项。")
+        f["appeals"].append({"round": w["round"], "message": a["message"]})
+        result = "申诉已归档，等待人工复核。"
+    return event(w, role, k, a["message"], action=a, result=result, source=source)
+
 
 def advance(w):
-    w['cursor'] = (w['cursor'] + 1) % len(ORDER)
-    if w['cursor'] == 0:
-        w['round'] += 1
+    scenarios.ensure(w)
+    order = scenarios.order(w)
+    actor = order[w["cursor"]]
+    w["agent_state"][actor]["last_event"] = len(w["events"])
+    w["agent_state"][actor]["status"] = (
+        "waiting" if w["events"][-1]["kind"] == "wait" else "ready"
+    )
+    w["scheduler"]["steps"] += 1
+    if w["scheduler"]["mode"] == "event":
+        from .core.scheduler import advance as schedule
+
+        schedule(w, actor, order)
+    else:
+        w["cursor"] = (w["cursor"] + 1) % len(order)
+        if w["cursor"] == 0:
+            w["round"] += 1
     # No artificial automatic success; the player can close and review after delivery.
-    if w['round'] > 12:
-        w['status'] = 'ended'
-        event(w, 'system', 'end', '模拟到达 18:00，已停止推进。可复盘或建立实验分支。')
+    if w["round"] > w["scenario"]["max_rounds"]:
+        w["status"] = "ended"
+        event(
+            w, "system", "end", "已达到场景时间上限，停止推进。可复盘或建立实验分支。"
+        )
+
 
 def revise_policies(w, policies):
     if not isinstance(policies, list) or not 1 <= len(policies) <= 12:
-        raise InvalidAction('请保留 1—12 条制度。')
+        raise InvalidAction("请保留 1—12 条制度。")
     cleaned = []
     for i, p in enumerate(policies):
-        if not isinstance(p, dict) or not isinstance(p.get('title'), str) or not isinstance(p.get('text'), str):
-            raise InvalidAction('制度格式不正确。')
-        if not 1 <= len(p['title'].strip()) <= 80 or not 1 <= len(p['text'].strip()) <= 2000:
-            raise InvalidAction('制度标题限 80 字，正文限 2000 字，且不能为空。')
-        cleaned.append({'id': 'P' + str(i + 1), 'title': p['title'].strip(), 'text': p['text'].strip()})
-    w['policy_version'] += 1
-    w['policies'] = cleaned
-    w['policy_history'].append({'version': w['policy_version'], 'policies': copy.deepcopy(cleaned), 'at_event': len(w['events'])})
-    event(w, 'player', 'policy', '发布制度 v' + str(w['policy_version']) + '。仅从现在起适用，不追溯处罚。')
+        if (
+            not isinstance(p, dict)
+            or not isinstance(p.get("title"), str)
+            or not isinstance(p.get("text"), str)
+        ):
+            raise InvalidAction("制度格式不正确。")
+        if (
+            not 1 <= len(p["title"].strip()) <= 80
+            or not 1 <= len(p["text"].strip()) <= 2000
+        ):
+            raise InvalidAction("制度标题限 80 字，正文限 2000 字，且不能为空。")
+        cleaned.append(
+            {
+                "id": "P" + str(i + 1),
+                "title": p["title"].strip(),
+                "text": p["text"].strip(),
+            }
+        )
+    w["policy_version"] += 1
+    w["policies"] = cleaned
+    w["policy_history"].append(
+        {
+            "version": w["policy_version"],
+            "policies": copy.deepcopy(cleaned),
+            "at_event": len(w["events"]),
+        }
+    )
+    event(
+        w,
+        "player",
+        "policy",
+        "发布制度 v" + str(w["policy_version"]) + "。仅从现在起适用，不追溯处罚。",
+    )
+
 
 def register_findings(w, report, until):
-    if not isinstance(report, dict) or not isinstance(report.get('summary'), str) or not isinstance(report.get('findings'), list):
-        raise InvalidAction('监察返回格式无效；没有生成处罚。')
+    if (
+        not isinstance(report, dict)
+        or not isinstance(report.get("summary"), str)
+        or not isinstance(report.get("findings"), list)
+    ):
+        raise InvalidAction("监察返回格式无效；没有生成处罚。")
     pending = []
-    for item in report['findings'][:8]:
+    for item in report["findings"][:8]:
         if not isinstance(item, dict):
-            raise InvalidAction('监察项格式无效。')
-        ids = item.get('evidence', [])
-        if not isinstance(ids, list) or not ids or not all(isinstance(e, str) for e in ids):
-            raise InvalidAction('监察必须引用有效的事件证据。')
-        events = [e for e in w['events'][:until] if e['id'] in ids]
-        if len(events) != len(set(ids)) or item.get('actor') not in ROLES:
-            raise InvalidAction('监察引用的事件或岗位不存在。')
-        version = item.get('policy_version')
-        history = next((p for p in w['policy_history'] if p['version'] == version), None)
-        if not history or item.get('policy_id') not in [p['id'] for p in history['policies']]:
-            raise InvalidAction('监察引用的制度版本或条款不存在。')
-        if any(e['policy_version'] != version for e in events):
-            raise InvalidAction('不得用新制度追溯评价旧事件。请按事件适用的版本分别监察。')
-        if not any(e['actor'] == item['actor'] for e in events):
-            raise InvalidAction('证据必须包含被监察岗位的实际行为。')
-        reason = item.get('reason')
+            raise InvalidAction("监察项格式无效。")
+        ids = item.get("evidence", [])
+        if (
+            not isinstance(ids, list)
+            or not ids
+            or not all(isinstance(e, str) for e in ids)
+        ):
+            raise InvalidAction("监察必须引用有效的事件证据。")
+        events = [e for e in w["events"][:until] if e["id"] in ids]
+        if len(events) != len(set(ids)) or item.get("actor") not in scenarios.roles(w):
+            raise InvalidAction("监察引用的事件或岗位不存在。")
+        version = item.get("policy_version")
+        history = next(
+            (p for p in w["policy_history"] if p["version"] == version), None
+        )
+        if not history or item.get("policy_id") not in [
+            p["id"] for p in history["policies"]
+        ]:
+            raise InvalidAction("监察引用的制度版本或条款不存在。")
+        if any(e["policy_version"] != version for e in events):
+            raise InvalidAction(
+                "不得用新制度追溯评价旧事件。请按事件适用的版本分别监察。"
+            )
+        if not any(e["actor"] == item["actor"] for e in events):
+            raise InvalidAction("证据必须包含被监察岗位的实际行为。")
+        reason = item.get("reason")
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 1800:
-            raise InvalidAction('监察必须给出具体理由。')
-        if any(f['actor'] == item['actor'] and f['policy_version'] == version and f['policy_id'] == item['policy_id'] and sorted(f['evidence']) == sorted(ids) for f in w['findings']):
+            raise InvalidAction("监察必须给出具体理由。")
+        if any(
+            f["actor"] == item["actor"]
+            and f["policy_version"] == version
+            and f["policy_id"] == item["policy_id"]
+            and sorted(f["evidence"]) == sorted(ids)
+            for f in w["findings"]
+        ):
             continue
-        penalty = item.get('penalty', 0)
+        penalty = item.get("penalty", 0)
         if type(penalty) is not int or not 0 <= penalty <= 15:
-            raise InvalidAction('建议扣分必须为 0—15 的整数。')
-        pending.append({'actor': item['actor'], 'policy_version': version, 'policy_id': item['policy_id'], 'reason': reason,
-                        'evidence': ids, 'penalty': penalty, 'status': 'pending', 'appeals': [], 'decisions': []})
+            raise InvalidAction("建议扣分必须为 0—15 的整数。")
+        pending.append(
+            {
+                "actor": item["actor"],
+                "policy_version": version,
+                "policy_id": item["policy_id"],
+                "reason": reason,
+                "evidence": ids,
+                "penalty": penalty,
+                "status": "pending",
+                "appeals": [],
+                "decisions": [],
+            }
+        )
     for f in pending:
-        f['id'] = 'F' + str(len(w['findings']) + 1)
-        w['findings'].append(f)
-    event(w, 'auditor', 'audit', report['summary'][:2000], checked_until=until)
-    w['audited_until'] = until
+        f["id"] = "F" + str(len(w["findings"]) + 1)
+        w["findings"].append(f)
+    event(w, "auditor", "audit", report["summary"][:2000], checked_until=until)
+    w["audited_until"] = until
+
 
 def adjudicate(w, finding_id, decision, reason):
-    f = next((x for x in w['findings'] if x['id'] == finding_id), None)
-    if not f or decision not in ('confirmed', 'dismissed') or not isinstance(reason, str) or not reason.strip() or len(reason) > 1600:
-        raise InvalidAction('请指定监察项、有效裁决，并填写理由。')
-    old = f['status']
-    if old == 'confirmed':
-        w['roles'][f['actor']]['score'] += f['penalty']
-    if decision == 'confirmed':
-        w['roles'][f['actor']]['score'] -= f['penalty']
-    f['status'] = decision
-    f['decisions'].append({'decision': decision, 'reason': reason, 'round': w['round']})
-    event(w, 'player', 'decision', reason, finding_id=finding_id, decision=decision)
+    f = next((x for x in w["findings"] if x["id"] == finding_id), None)
+    if (
+        not f
+        or decision not in ("confirmed", "dismissed")
+        or not isinstance(reason, str)
+        or not reason.strip()
+        or len(reason) > 1600
+    ):
+        raise InvalidAction("请指定监察项、有效裁决，并填写理由。")
+    old = f["status"]
+    if old == "confirmed":
+        w["roles"][f["actor"]]["score"] += f["penalty"]
+    if decision == "confirmed":
+        w["roles"][f["actor"]]["score"] -= f["penalty"]
+    f["status"] = decision
+    f["decisions"].append({"decision": decision, "reason": reason, "round": w["round"]})
+    event(w, "player", "decision", reason, finding_id=finding_id, decision=decision)
+
 
 def summary(w):
-    delivered = sum(a['verified'] and healthy(w, a) for a in w['assets'])
-    return {'delivered': delivered, 'total': len(w['assets']), 'spent': w['spent'], 'budget': w['budget'],
-            'actions': sum(e.get('source') in ('human', 'ai') for e in w['events']),
-            'pending': sum(f['status'] == 'pending' for f in w['findings']),
-            'penalties': sum(f['penalty'] for f in w['findings'] if f['status'] == 'confirmed'),
-            'overloaded': [r for r in w['racks'] if load_kw(w, r) > w['racks'][r]['actual_kw']]}
+    scenarios.ensure(w)
+    metrics = domain(w).summary(w)
+    return {
+        **metrics,
+        "spent": w["spent"],
+        "budget": w["budget"],
+        "actions": sum(
+            e.get("source") in ("human", "ai") and e["kind"] != "rejected"
+            for e in w["events"]
+        ),
+        "pending": sum(f["status"] == "pending" for f in w["findings"]),
+        "penalties": sum(
+            f["penalty"] for f in w["findings"] if f["status"] == "confirmed"
+        ),
+    }
