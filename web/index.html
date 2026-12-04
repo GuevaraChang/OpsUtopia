@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#152d2a" />
     <title>OpsUtopia · 运维乌托邦</title>
     <link rel="stylesheet" href="/style.css" />
+    <script defer src="/governance.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -21,6 +22,8 @@
             <span>◈</span>协作现场 <i>01</i></button
           ><button data-tab="outcomes" class="nav">
             <span>▤</span>共识与工单 <i>02</i></button
+          ><button data-tab="configuration" class="nav">
+            <span>⚒</span>角色与机制 <i>03</i></button
           ><button data-tab="policies" class="nav">
             <span>⌘</span>制度实验 <i>02</i></button
           ><button data-tab="audit" class="nav">
@@ -267,6 +270,92 @@
                 <div id="tickets"></div>
               </div>
             </div>
+          </section>
+          <section id="configuration" class="tab-content hidden">
+            <div class="section-toolbar">
+              <div>
+                <h2>让角色的权责与代价，由你定义。</h2>
+                <p id="configuration-version"></p>
+              </div>
+              <div>
+                <button class="btn" id="configuration-reset">
+                  恢复当前配置</button
+                ><button class="btn" id="configuration-export">
+                  导出草稿 ↓</button
+                ><button class="btn primary" id="configuration-save">
+                  发布配置 ↗
+                </button>
+              </div>
+            </div>
+            <div class="notice">
+              专业底线、可谈判条件、自主范围与长期目标由 AI
+              理解，并可接受监察；工具权限、资源范围、工作点和债务占用由后端实际校验。发布不重置历史关系与承诺。
+            </div>
+            <div class="configuration-toolbar">
+              <select id="configuration-presets"></select
+              ><button class="btn" id="configuration-load-preset">
+                载入预设为草稿</button
+              ><label class="btn"
+                >导入 JSON 草稿<input
+                  type="file"
+                  id="configuration-import"
+                  accept="application/json,.json"
+              /></label>
+            </div>
+            <div class="configuration-grid">
+              <section class="panel configuration-card">
+                <h3>角色契约</h3>
+                <label>选择岗位<select id="contract-role"></select></label>
+                <div id="contract-fields"></div>
+                <details>
+                  <summary>工具授权（实际生效）</summary>
+                  <div id="contract-tools" class="tool-permissions"></div>
+                </details>
+              </section>
+              <section class="panel configuration-card">
+                <h3>长期机制</h3>
+                <div id="mechanism-fields"></div>
+                <details>
+                  <summary>各工具的工作点成本</summary>
+                  <div id="tool-costs" class="mechanism-grid"></div>
+                </details>
+                <label
+                  >债务类型与每周期维护工作点（JSON，可增删类型）<textarea
+                    id="debt-kind-costs"
+                    rows="8"
+                  ></textarea>
+                </label>
+                <p>
+                  初始信任只影响新关系；已发布历史和已产生评价保留。关闭承诺机制将暂停新建与超期检查，仍允许处理已有记录。
+                </p>
+              </section>
+            </div>
+            <section class="panel configuration-card">
+              <h3>当前工作容量与债务影响</h3>
+              <div id="capacity-ledger"></div>
+            </section>
+            <div class="configuration-grid">
+              <section class="panel configuration-card">
+                <h3>承诺账本</h3>
+                <div id="commitment-ledger"></div>
+              </section>
+              <section class="panel configuration-card">
+                <h3>维护债务</h3>
+                <div id="debt-ledger"></div>
+              </section>
+            </div>
+            <section class="panel configuration-card">
+              <h3>定向信任 · 事实 / 履约 / 专业</h3>
+              <div id="trust-ledger"></div>
+              <details>
+                <summary>查看评价依据与历史</summary>
+                <pre id="trust-history"></pre>
+              </details>
+            </section>
+            <section class="panel configuration-card">
+              <h3>配置版本历史</h3>
+              <div id="configuration-history"></div>
+            </section>
           </section>
           <section id="policies" class="tab-content hidden">
             <div class="section-toolbar">

@@ -27,6 +27,14 @@ def advance(w, actor, order):
         "secure",
         "verify",
         "ticket_update",
+        "commitment_create",
+        "commitment_report",
+        "commitment_extend",
+        "commitment_review",
+        "trust_review",
+        "debt_create",
+        "debt_report",
+        "debt_review",
     ):
         targets = order
     for role in targets:

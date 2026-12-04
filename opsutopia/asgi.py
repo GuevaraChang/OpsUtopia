@@ -50,7 +50,7 @@ def create_app(service=None):
 
     app = FastAPI(
         title="OpsUtopia",
-        version="0.2",
+        version="0.3",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -74,7 +74,17 @@ def create_app(service=None):
                 length = int(request.headers.get("content-length", "0"))
             except ValueError:
                 length = -1
-            if not 0 < length <= 32768:
+            if (
+                not 0
+                < length
+                <= (
+                    262144
+                    if request.url.path.endswith(
+                        ("/configuration", "/configuration_validate")
+                    )
+                    else 32768
+                )
+            ):
                 return JSONResponse({"error": "请求体为空或超过 32KB。"}, 413)
         cookie = request.cookies.get("ops_session", "")
         parts = cookie.split(".")
@@ -156,7 +166,7 @@ def create_app(service=None):
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "application": "OpsUtopia", "version": "0.2"}
+        return {"status": "ok", "application": "OpsUtopia", "version": "0.3"}
 
     @app.post("/api/login")
     async def login(request: Request):
@@ -238,6 +248,12 @@ def create_app(service=None):
     @app.get("/app.js")
     async def javascript():
         return FileResponse(ROOT / "web" / "app.js", media_type="text/javascript")
+
+    @app.get("/governance.js")
+    async def governance_script():
+        return FileResponse(
+            ROOT / "web" / "governance.js", media_type="text/javascript"
+        )
 
     @app.get("/style.css")
     async def css():

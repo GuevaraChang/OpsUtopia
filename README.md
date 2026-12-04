@@ -27,6 +27,7 @@ python -m opsutopia.server
 
 - **协作现场**：公开对话、专业判断、查询结果、真实操作、失败反馈及观察者指令。
 - **共识与工单**：独立文档的完整正文、证据、逐岗意见、修订历史；工单责任、依赖、状态与履历。
+- **角色与机制**：逐岗编辑目标、专业底线、可谈判条件、自主范围、工具授权、资源范围与工作点；配置承诺、定向信任、维护债务和监察扣分上限，支持预设、JSON 导入导出与版本历史。
 - **制度实验**：自然语言制度，版本明确；AI 共同确认的制度仍由玩家显式采纳后生效。
 - **监察裁决**：模型引用证据提出疑点；人工确认、申诉和撤销，不能用新制度追溯处罚。
 - **复盘对照**：自动存档、实验分支与 JSON 导出；文档还可导出 Markdown。
@@ -58,7 +59,9 @@ opsutopia/storage.py      SQLite、版本比较、事件索引、任务幂等与
 
 只改组织、目标与制度，可以新增 coordination 场景 JSON。新增物流库存、电力或其他实际机制，需要实现并注册领域适配器，不能只改 prompt 冒充真实仿真。场景配置随存档保存，修改场景文件不会改写已有对局。
 
-详细阅读：[v0.2 架构与成熟方案参考](docs/ARCHITECTURE_V2.md) · [场景扩展指南](docs/SCENARIOS.md) · [设计理念](docs/DESIGN.md) · [部署](docs/OPERATIONS.md) · [验证](docs/VALIDATION.md)。
+网络场景已内置「协作自治」「审慎治理」「紧缺交付」三套可修改预设。先进入「角色与机制」载入草稿，检查后发布才生效。
+
+详细阅读：[角色与长期机制配置](docs/CONFIGURATION.md) · [v0.2 架构与成熟方案参考](docs/ARCHITECTURE_V2.md) · [场景扩展指南](docs/SCENARIOS.md) · [设计理念](docs/DESIGN.md) · [部署](docs/OPERATIONS.md) · [验证](docs/VALIDATION.md)。
 
 当前实际采用 FastAPI/Uvicorn/Pydantic；研究了 LangGraph、Temporal、Mesa 与 OpenTelemetry 的相关模式，但**没有把它们列为已集成的工作流/仿真平台**。具体取舍、已实现能力和迁移触发条件在架构文档中列明。
 

@@ -8,7 +8,7 @@ import re
 import secrets
 from pathlib import Path
 from . import world, scenarios
-from .core import collaboration
+from .core import collaboration, governance
 from .agents import DeepSeek, ModelError, actor_decision, audit_decision
 from .storage import Store, Busy
 
@@ -47,6 +47,7 @@ class App:
             "summary": world.summary(w),
             "next_role": scenarios.order(w)[w["cursor"]],
             "role_catalog": scenarios.roles(w),
+            "governance_presets": governance.presets(w),
             "action_catalog": {
                 k: {"label": v[0], "roles": v[1], "help": v[2]}
                 for k, v in world.action_catalog(w).items()
@@ -97,7 +98,7 @@ class App:
             self.store.put(owner, w)
             return self.public(owner, w)
         match = re.fullmatch(
-            r"/api/runs/([a-f0-9]{12})(?:/(step|action|policies|control|audit|decision|fork|finish|adopt|signal))?",
+            r"/api/runs/([a-f0-9]{12})(?:/(step|action|policies|control|audit|decision|fork|finish|adopt|signal|configuration|configuration_validate))?",
             path,
         )
         if not match:
@@ -114,6 +115,8 @@ class App:
                 and body["expected_revision"] != w["revision"]
             ):
                 raise Busy("任务排队后世界状态已变化，请刷新后重新发起。")
+            if op == "configuration_validate":
+                return {"config": governance.validate(w, body.get("config"))}
             try:
                 if op == "fork":
                     w["parent"] = ident
@@ -122,14 +125,24 @@ class App:
                     w["status"] = "active"
                     w["calls"] = 0
                     w["tokens"] = 0
-                    if w["round"] > w["scenario"]["max_rounds"]:
-                        w["round"] = w["scenario"]["max_rounds"]
+                    if (
+                        w["round"]
+                        > w["governance"]["config"]["simulation"]["max_rounds"]
+                    ):
+                        w["round"] = w["governance"]["config"]["simulation"][
+                            "max_rounds"
+                        ]
+                        w["scheduler"]["steps"] = (w["round"] - 1) * len(
+                            scenarios.order(w)
+                        ) + w["cursor"]
                     world.event(
                         w,
                         "player",
                         "fork",
                         "从保存状态创建实验分支。历史保留，原对局不受影响。",
                     )
+                elif op == "configuration":
+                    governance.publish(w, body.get("config"))
                 elif op == "control":
                     humans = body.get("humans")
                     if not isinstance(humans, list) or any(

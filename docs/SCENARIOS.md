@@ -36,4 +36,4 @@ WorldRepository 的 get/put 以及领域适配器的字典状态保持传输无�
 
 ## 兼容性约定
 
-保留已有事件 ID、制度版本与文档版本，不原地重写历史。增加状态字段应在 scenarios.ensure 中迁移旧存档；改变字段含义应提升 schema 版本并写显式迁移。当前 schema_version=2 兼容首版存档，后续破坏性改变不能用 setdefault 冒充迁移。
+保留已有事件 ID、制度版本与文档版本，不原地重写历史。增加状态字段应在 scenarios.ensure 中迁移旧存档；改变字段含义应提升 schema 版本并写显式迁移。当前 schema_version=3 兼容首版及 v0.2 存档，后续破坏性改变不能用 setdefault 冒充迁移。

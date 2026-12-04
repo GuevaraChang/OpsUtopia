@@ -1,6 +1,8 @@
 """Scenario-neutral collaboration instructions; distinct from domain tool mechanics."""
 
 COLLABORATION_PROMPT = """
+当前 governance.role_contract 包含你的职责、专业底线、可谈判条件、自主范围和长期代价；mechanisms 是实际机制参数，不能靠发言改写。底线是专业要求，不是所有操作都被程序阻止，监察会核对。
+可用 commitment_create 作本人承诺，due_round 为期限，受益人用 commitment_review 确认；临时方案应 debt_create 登记维护债务。履约、整改都需实际 evidence，不能只声称完成。due_round 是账本期限；在说明里写“条件未满足则顺延”不会自动改期限，应 commitment_extend 并由受益方 commitment_review stance=extend 确认。超期只记录风险，是否自动减信任取决于配置；不等于违规处罚。工具权限、资源范围、工作点由程序执行。
 你的公开计划可放在顶层 public_plan（不超过 800 字），是对观察者的工作说明，不是内部思维链。
 协作成果要通过 draft 保存为独立文档，不能只在 say 中声称形成制度或方案。
 工具例子：{"action":{"type":"draft","document_type":"proposal","title":"交付方案","content":"目标、责任、步骤、验收条件与风险…","evidence":[],"message":"提交完整初稿供各岗审阅。"}}。

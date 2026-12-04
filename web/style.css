@@ -1757,3 +1757,103 @@ dialog p {
 .action-result {
   overflow-wrap: anywhere;
 }
+.configuration-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 15px 0 22px;
+}
+.configuration-toolbar select {
+  max-width: 300px;
+  margin: 0;
+}
+.configuration-toolbar label {
+  margin: 0;
+}
+.configuration-toolbar input[type="file"] {
+  max-width: 200px;
+  font-size: 10px;
+}
+.configuration-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.configuration-card {
+  padding: 23px;
+  margin: 0 0 18px;
+}
+.configuration-card h3 {
+  font-size: 15px;
+  font-weight: 550;
+  margin: 0 0 18px;
+}
+.configuration-card p {
+  font-size: 11px;
+  line-height: 1.8;
+  color: #89977c;
+}
+.configuration-card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 400px;
+  overflow: auto;
+  font-size: 10px;
+  line-height: 1.7;
+}
+.configuration-card summary {
+  cursor: pointer;
+  font-size: 11px;
+  color: #718b59;
+  margin: 12px 0;
+}
+.mechanism-section {
+  border-top: 1px solid #e7ecdf;
+  margin: 16px 0;
+  padding-top: 15px;
+}
+.mechanism-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 13px;
+}
+.mechanism-grid input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: #597749;
+}
+.tool-permissions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+}
+.tool-permissions label {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  font-size: 10px;
+}
+.tool-permissions input {
+  width: 15px;
+  margin: 0;
+  accent-color: #597749;
+}
+.tool-permissions small {
+  display: block;
+  font: 8px monospace;
+  color: #9ba78c;
+  margin-top: 4px;
+}
+@media (max-width: 950px) {
+  .configuration-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.sidebar .side-caption {
+  margin-top: 28px;
+}
+.sidebar .nav {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}

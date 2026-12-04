@@ -152,6 +152,7 @@ class Handler(BaseHTTPRequestHandler):
             files = {
                 "/": ("index.html", "text/html; charset=utf-8"),
                 "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                "/governance.js": ("governance.js", "text/javascript; charset=utf-8"),
                 "/style.css": ("style.css", "text/css; charset=utf-8"),
             }
             if self.command == "GET" and path in files:

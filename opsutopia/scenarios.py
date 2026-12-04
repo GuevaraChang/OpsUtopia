@@ -52,9 +52,9 @@ def catalog():
 
 def ensure(w):
     # Existing saves migrate in memory and persist on their next successful write.
-    if w.get("schema_version", 2) > 2:
+    if w.get("schema_version", 3) > 3:
         raise ValueError("此存档来自更新的 schema，请升级服务。")
-    w.setdefault("schema_version", 2)
+    w["schema_version"] = 3
     if "scenario" not in w:
         w["scenario"] = load()
     w.setdefault("documents", [])
@@ -74,11 +74,24 @@ def ensure(w):
             "steps": 0,
         },
     )
+    from .core.governance import ensure as ensure_governance
+
+    ensure_governance(w)
     return w
 
 
 def roles(w):
-    return ensure(w)["scenario"]["roles"]
+    ensure(w)
+    return {
+        r: {
+            **spec,
+            **{
+                k: w["governance"]["config"]["roles"][r][k]
+                for k in ("name", "person", "goal")
+            },
+        }
+        for r, spec in w["scenario"]["roles"].items()
+    }
 
 
 def order(w):

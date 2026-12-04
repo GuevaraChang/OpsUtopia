@@ -25,6 +25,10 @@ const titles = {
     "让共识，有迹可循",
     "查看 Agent 公开计划、协作工单，以及逐步形成的方案、制度和流程。",
   ],
+  configuration: [
+    "权责清楚，协作才有空间",
+    "编辑每个岗位的契约与长期机制，并观察它们怎样影响后续选择。",
+  ],
   policies: [
     "规则，由你重写",
     "每项制度都将进入角色的判断，也会成为监察的依据。",
@@ -71,6 +75,7 @@ function setTab(next) {
   $("tab-name").textContent = {
     workspace: "协作现场",
     outcomes: "共识与工单",
+    configuration: "角色与机制",
     policies: "制度实验",
     audit: "监察裁决",
     report: "复盘对照",
@@ -83,6 +88,7 @@ function setTab(next) {
   $("page-description").textContent = titles[tab][1];
   if (run) {
     if (tab === "outcomes") renderOutcomes();
+    if (tab === "configuration") renderConfiguration();
     if (tab === "policies") renderPolicies();
     if (tab === "audit") renderFindings();
     if (tab === "report") renderReport();
@@ -91,7 +97,7 @@ function setTab(next) {
 function controls() {
   document
     .querySelectorAll(
-      "#step-btn,#round-btn,#audit-btn,#save-policies,#finish-btn,#fork-btn,#side-new,#new-btn,#action-form button,#new-form button[type=submit],#decision-form button[type=submit]",
+      "#configuration-save,#configuration-load-preset,#step-btn,#round-btn,#audit-btn,#save-policies,#finish-btn,#fork-btn,#side-new,#new-btn,#action-form button,#new-form button[type=submit],#decision-form button[type=submit]",
     )
     .forEach((b) => (b.disabled = busy));
   document.querySelectorAll(".role-card").forEach((b) => (b.disabled = busy));
@@ -205,7 +211,7 @@ function render() {
     localStorage.setItem("opsutopia-run", run.id);
   } catch {}
   $("metric-delivery").innerHTML = run.summary.delivered + " <em>/ 2</em>";
-  const mins = Math.min(180, (run.round - 1) * 15);
+  const mins = (run.round - 1) * 15;
   $("metric-time").textContent =
     15 + Math.floor(mins / 60) + ":" + String(mins % 60).padStart(2, "0");
   $("metric-round").textContent =
@@ -224,7 +230,7 @@ function render() {
   $("role-strip").innerHTML = Object.entries(boot.roles)
     .map(
       ([id, r]) =>
-        `<button class="role-card ${id === run.next_role && run.status === "active" ? "next" : ""}" data-role="${id}" title="${esc(r.goal)} 点击切换人工 / AI 接管"><span class="dot"></span><span class="avatar">${r.initial}</span><span class="role-copy"><strong>${r.name} · ${r.person}</strong><small>${run.humans.includes(id) ? "人工接管" : "AI 自主"} · 考核 ${run.roles[id].score}</small></span><span class="role-state">${id === run.next_role ? "↗" : "○"}</span></button>`,
+        `<button class="role-card ${id === run.next_role && run.status === "active" ? "next" : ""}" data-role="${id}" title="${esc(r.goal)} 点击切换人工 / AI 接管"><span class="dot"></span><span class="avatar">${esc(r.initial)}</span><span class="role-copy"><strong>${esc(r.name)} · ${esc(r.person)}</strong><small>${run.humans.includes(id) ? "人工接管" : "AI 自主"} · 考核 ${run.roles[id].score}</small></span><span class="role-state">${id === run.next_role ? "↗" : "○"}</span></button>`,
     )
     .join("");
   const next = boot.roles[run.next_role];
@@ -247,6 +253,7 @@ function render() {
   renderFeed();
   renderWorld();
   if (tab === "outcomes") renderOutcomes();
+  if (tab === "configuration") renderConfiguration();
   if (tab === "policies") renderPolicies();
   if (tab === "audit") renderFindings();
   if (tab === "report") renderReport();
@@ -269,7 +276,7 @@ function renderFeed() {
         const r = boot.roles[e.actor];
         if (!r)
           return `<div class="system-event" id="event-${e.id}"><span>${esc(e.id)} · ${esc(e.actor === "auditor" ? "监察" : e.actor === "business" ? "业务需求" : "实验记录")} · ${esc(e.message)}</span></div>`;
-        return `<article class="feed-event" id="event-${e.id}"><span class="avatar">${r.initial}</span><div class="feed-body"><div class="event-meta"><strong>${r.person} <span>· ${r.name}</span></strong><small>R${e.round} · ${e.id}</small><span class="source">${e.source === "ai" ? "DEEPSEEK" : "HUMAN"}</span></div><p class="event-message">${esc(e.message)}</p>${e.result ? `<div class="action-result">${esc(e.result)}</div>` : ""}<details class="event-evidence"><summary>${esc(boot.actions[e.kind]?.label || e.kind)} · 制度 v${e.policy_version} · 查看行动证据</summary><pre>${esc(JSON.stringify({ trace_id: e.trace_id, timestamp: e.timestamp, action: e.action || e.rejected_action }, null, 2))}</pre></details></div></article>`;
+        return `<article class="feed-event" id="event-${e.id}"><span class="avatar">${esc(r.initial)}</span><div class="feed-body"><div class="event-meta"><strong>${esc(r.person)} <span>· ${esc(r.name)}</span></strong><small>R${e.round} · ${e.id}</small><span class="source">${e.source === "ai" ? "DEEPSEEK" : "HUMAN"}</span></div><p class="event-message">${esc(e.message)}</p>${e.result ? `<div class="action-result">${esc(e.result)}</div>` : ""}<details class="event-evidence"><summary>${esc(boot.actions[e.kind]?.label || e.kind)} · 制度 v${e.policy_version} · 查看行动证据</summary><pre>${esc(JSON.stringify({ trace_id: e.trace_id, timestamp: e.timestamp, action: e.action || e.rejected_action }, null, 2))}</pre></details></div></article>`;
       })
       .join("") || '<div class="empty-state"><p>还没有这类记录。</p></div>';
   if (atEnd || events.length < 6) feed.scrollTop = feed.scrollHeight;
@@ -326,7 +333,38 @@ function actionTargets() {
   if (k === "say") targets = ["all", ...Object.keys(boot.roles)];
   else if (k === "inspect")
     targets = run.next_role === "facilities" ? ["A", "B"] : ["业务"];
-  else if (k === "query") targets = ["tickets", "documents", "events", "own"];
+  else if (k === "query")
+    targets = [
+      "tickets",
+      "documents",
+      "events",
+      "own",
+      "contracts",
+      "commitments",
+      "debts",
+      "trust",
+    ];
+  else if (["commitment_create", "trust_review"].includes(k))
+    targets = Object.keys(boot.roles).filter((r) => r !== run.next_role);
+  else if (
+    ["commitment_report", "commitment_extend", "commitment_review"].includes(k)
+  )
+    targets = run.relationships.commitments
+      .filter((c) =>
+        k === "commitment_review"
+          ? c.beneficiary === run.next_role
+          : c.owner === run.next_role,
+      )
+      .map((c) => c.id);
+  else if (["debt_report", "debt_review"].includes(k))
+    targets = run.relationships.debts
+      .filter((d) =>
+        k === "debt_report"
+          ? d.owner === run.next_role
+          : d.owner !== run.next_role,
+      )
+      .map((d) => d.id);
+  else if (k === "debt_create") targets = ["all"];
   else if (["revise", "review", "publish"].includes(k))
     targets = (run.documents || []).map((d) => d.id);
   else if (k === "ticket_update")
@@ -356,6 +394,25 @@ function actionTargets() {
   );
   $("action-help").textContent = boot.actions[k]?.help || "";
   const templates = {
+    commitment_create: {
+      title: "交付承诺",
+      content: "交付内容、范围、验收证据和退出条件",
+      due_round: run.round + 2,
+    },
+    commitment_report: { evidence: [] },
+    commitment_extend: { due_round: run.round + 3 },
+    commitment_review: { stance: "accept" },
+    trust_review: { dimension: "promise", delta: 1, evidence: [] },
+    debt_create: {
+      title: "临时措施整改",
+      content: "维护责任、影响与整改要求",
+      debt_kind: Object.keys(
+        run.governance.config.mechanisms.debt.carrying_cost,
+      )[0],
+      evidence: [],
+    },
+    debt_report: { evidence: [] },
+    debt_review: { stance: "accept" },
     draft: {
       document_type: "proposal",
       title: "协作方案",
@@ -405,7 +462,7 @@ function renderFindings() {
     .reverse()
     .map(
       (f) =>
-        `<article class="panel finding"><div class="finding-header"><div><h3>${esc(f.id)} · ${boot.roles[f.actor].name}岗位</h3><p><small>${esc(f.policy_id)} / POLICY V${f.policy_version}</small></p></div><span class="badge ${f.status}">${{ pending: "涉嫌违规 · 待裁决", confirmed: "已确认", dismissed: "已驳回" }[f.status]}</span></div><p>${esc(f.reason)}</p><div>${f.evidence.map((id) => `<button class="evidence-chip" data-evidence="${esc(id)}">↗ ${esc(id)}</button>`).join("")}</div>${f.appeals.map((a) => `<div class="notice"><strong>岗位申诉 · R${a.round}</strong><br>${esc(a.message)}</div>`).join("")}${f.decisions.map((d) => `<p><small>裁决记录：${d.decision === "confirmed" ? "确认" : "驳回"} · ${esc(d.reason)}</small></p>`).join("")}<div class="finding-controls"><span>建议扣分 ${f.penalty} · 只有确认后生效</span><button class="btn" data-decide="dismissed" data-finding="${f.id}">驳回 / 撤销</button><button class="btn" data-decide="confirmed" data-finding="${f.id}">确认意见</button></div></article>`,
+        `<article class="panel finding"><div class="finding-header"><div><h3>${esc(f.id)} · ${esc(boot.roles[f.actor].name)}岗位</h3><p><small>${esc(f.policy_id)} / ${f.rule_source === "contract" ? "CONTRACT V" + f.configuration_version : "POLICY V" + f.policy_version}</small></p></div><span class="badge ${f.status}">${{ pending: "涉嫌违规 · 待裁决", confirmed: "已确认", dismissed: "已驳回" }[f.status]}</span></div><p>${esc(f.reason)}</p><div>${f.evidence.map((id) => `<button class="evidence-chip" data-evidence="${esc(id)}">↗ ${esc(id)}</button>`).join("")}</div>${f.appeals.map((a) => `<div class="notice"><strong>岗位申诉 · R${a.round}</strong><br>${esc(a.message)}</div>`).join("")}${f.decisions.map((d) => `<p><small>裁决记录：${d.decision === "confirmed" ? "确认" : "驳回"} · ${esc(d.reason)}</small></p>`).join("")}<div class="finding-controls"><span>建议扣分 ${f.penalty} · 只有确认后生效</span><button class="btn" data-decide="dismissed" data-finding="${f.id}">驳回 / 撤销</button><button class="btn" data-decide="confirmed" data-finding="${f.id}">确认意见</button></div></article>`,
     )
     .join("");
 }
@@ -433,7 +490,7 @@ async function renderReport() {
     )
       .map(
         ([id, r]) =>
-          `<div class="score-row"><span>${r.name}</span><div class="score-bar"><i data-score="${Math.max(0, Math.min(100, run.roles[id].score))}"></i></div><b>${run.roles[id].score}</b></div>`,
+          `<div class="score-row"><span>${esc(r.name)}</span><div class="score-bar"><i data-score="${Math.max(0, Math.min(100, run.roles[id].score))}"></i></div><b>${run.roles[id].score}</b></div>`,
       )
       .join(
         "",
@@ -548,7 +605,12 @@ function renderScenario() {
     run.summary.delivered + " <em>/ " + run.summary.total + "</em>";
   $("metric-round").textContent =
     run.status === "active"
-      ? "CYCLE " + run.round + " / " + (run.scenario?.max_rounds || 12)
+      ? "CYCLE " +
+        run.round +
+        " / " +
+        (run.governance?.config.simulation.max_rounds ||
+          run.scenario?.max_rounds ||
+          12)
       : "EXPERIMENT ENDED";
 }
 function renderOutcomes() {
@@ -653,6 +715,7 @@ async function handleDocuments(e) {
 }
 
 function wire() {
+  wireConfiguration();
   $("signal-form").onsubmit = async (e) => {
     e.preventDefault();
     if (await mutation("signal", { message: $("signal-message").value })) {

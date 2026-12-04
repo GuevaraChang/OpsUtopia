@@ -6,7 +6,7 @@ from .. import scenarios
 TOOLS = {
     "query": (
         "查询虚拟业务系统",
-        "target=tickets/documents/events/own/policies，或 document:D1、ticket:T1、policy:P1 获取原文；查询公开留痕",
+        "target=tickets/documents/events/own/policies/contracts/commitments/debts/trust，或 document:D1、ticket:T1、policy:P1 获取原文；查询公开留痕",
     ),
     "ticket_create": (
         "创建协作工单",
@@ -97,6 +97,30 @@ def execute(w, role, a, source):
                 }
                 for e in w["events"][-12:]
             ]
+        elif target == "contracts":
+            data = w["governance"]["config"]["roles"][role]
+        elif target in ("commitments", "debts"):
+            data = w["relationships"][target][-30:]
+        elif target == "trust":
+            data = {
+                k: v
+                for k, v in w["relationships"]["trust"].items()
+                if k.startswith(role + ">")
+            }
+        elif target.startswith("commitment:"):
+            data = find(
+                w["relationships"]["commitments"], target.split(":", 1)[1], "承诺"
+            )
+        elif target.startswith("debt:"):
+            data = find(
+                w["relationships"]["debts"], target.split(":", 1)[1], "维护债务"
+            )
+        elif target.startswith("contract:"):
+            data = find(
+                [{"id": r, **c} for r, c in w["governance"]["config"]["roles"].items()],
+                target.split(":", 1)[1],
+                "角色契约",
+            )
         elif target == "own":
             data = w["agent_state"][role]
         elif target == "policies":

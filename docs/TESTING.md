@@ -39,3 +39,5 @@ Docker 镜像已在开发环境完成构建与启动检查，部署平台仍需�
 性能样本为临时数据库中的合成负载，不消耗模型、不代表公网吞吐：60 局 × 101 条事件，100 次顺序列表读取及 100 次 50 条事件读取。记录 p50/p95，并明确开发机器和 SQLite 单实例限制。脚本见 tests/benchmark.py。
 
 非运维共识成果浏览器回归：`CHROMIUM_PATH=/usr/bin/chromium node tests/consensus.cjs`（路径按本机配置，未指定则使用 Playwright 自带 Chromium）。
+
+角色配置浏览器回归：`CHROMIUM_PATH=/usr/bin/chromium node tests/governance.cjs`。覆盖预设、文本/权限/数值修改、跨岗位编辑、保存刷新、草稿恢复、文本转义和手机宽度。

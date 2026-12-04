@@ -161,7 +161,7 @@ class Adapter:
     def candidates(self, w, role):
         result = []
         for kind, spec in self.tools.items():
-            if role not in spec[1]:
+            if kind not in w["governance"]["config"]["roles"][role]["allowed_tools"]:
                 continue
             targets = (
                 ["A", "B"]

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from .core.tracing import trace_id
 from . import scenarios
 from .domains import domain
-from .core import collaboration
+from .core import collaboration, governance, relationships
 
 # Backwards-compatible exports; scenario manifests are the source of role/policy data.
 _DEFAULT_SCENARIO = scenarios.load("datacenter")
@@ -42,6 +42,7 @@ def event(w, actor, kind, message, **data):
         "trace_id": trace_id.get() or uuid.uuid4().hex,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "policy_version": w["policy_version"],
+        "configuration_version": w.get("governance", {}).get("version", 1),
         **data,
     }
     w["events"].append(e)
@@ -96,19 +97,75 @@ def action_catalog(w):
         },
         **domain(w).tools,
     }
-    return {**base, **{k: (v[0], rs, v[1]) for k, v in collaboration.TOOLS.items()}}
+    catalog = {
+        **base,
+        **{
+            k: (v[0], rs, v[1])
+            for k, v in {**collaboration.TOOLS, **relationships.TOOLS}.items()
+        },
+    }
+    return {
+        k: (
+            v[0],
+            [
+                r
+                for r in rs
+                if k in w["governance"]["config"]["roles"][r]["allowed_tools"]
+            ],
+            v[2],
+        )
+        for k, v in catalog.items()
+    }
 
 
 def actor_view(w, role):
     scenarios.ensure(w)
     v = domain(w).observe(w, role)
+    v["governance"] = {
+        "version": w["governance"]["version"],
+        "role_contract": w["governance"]["config"]["roles"][role],
+        "mechanisms": w["governance"]["config"]["mechanisms"],
+    }
+    v["relationships"] = {
+        "commitments": [
+            {
+                k: (val[:600] if k == "content" else val)
+                for k, val in c.items()
+                if k not in ("history",)
+            }
+            for c in w["relationships"]["commitments"][-12:]
+        ],
+        "debts": [
+            {
+                k: (val[:600] if k == "content" else val)
+                for k, val in d.items()
+                if k not in ("history",)
+            }
+            for d in w["relationships"]["debts"][-12:]
+        ],
+        "own_trust": {
+            k: val
+            for k, val in w["relationships"]["trust"].items()
+            if k.startswith(role + ">")
+        },
+        "capacity_usage": w["relationships"]["capacity_usage"].get(role, {}),
+    }
+    v["governance"] = copy.deepcopy(v["governance"])
+    v["relationships"] = copy.deepcopy(v["relationships"])
+    _, used, effective, burden = governance.before_action(w, role, {"type": "wait"})
+    v["work_capacity"] = {
+        "enabled": w["governance"]["config"]["mechanisms"]["capacity"]["enabled"],
+        "effective": effective,
+        "used": used["used"],
+        "debt_burden": burden,
+    }
     v.pop("policy_history", None)
     v["private_briefing"] = scenarios.roles(w)[role]["private"]
     v["scenario"] = {
         k: v["scenario"][k]
         for k in ("id", "name", "domain", "brief", "required_reviews")
     }
-    v["own_plan"] = w["agent_state"][role]
+    v["own_plan"] = copy.deepcopy(w["agent_state"][role])
     last = next((e for e in reversed(w["events"]) if e["actor"] == role), None)
     if last and last["kind"] == "query":
         v["last_tool_result"] = {
@@ -175,6 +232,7 @@ def actor_view(w, role):
     for d in w["documents"]:
         if (
             d["status"] == "draft"
+            and "publish" in w["governance"]["config"]["roles"][role]["allowed_tools"]
             and all(
                 d["reviews"].get(r, {}).get("stance") == "support"
                 for r in w["scenario"]["required_reviews"]
@@ -230,6 +288,10 @@ def validate_action(role, action, w=None):
         "status",
         "evidence",
         "public_plan",
+        "due_round",
+        "dimension",
+        "delta",
+        "debt_kind",
     ):
         if key in action:
             out[key] = copy.deepcopy(action[key])
@@ -246,12 +308,23 @@ def validate_action(role, action, w=None):
 
 
 def execute(w, role, raw, source="human"):
+    scenarios.ensure(w)
+    action = validate_action(role, raw, w)
+    cost, used, effective, burden = governance.before_action(w, role, action)
+    ev = _execute(w, role, action, source)
+    governance.after_action(w, role, cost, used, effective, burden, ev)
+    return ev
+
+
+def _execute(w, role, raw, source="human"):
     if w["status"] != "active":
         raise InvalidAction("本局已结束。可从此处分支重开。")
     scenarios.ensure(w)
     a = validate_action(role, raw, w)
     if a.get("public_plan"):
         w["agent_state"][role]["plan"] = a["public_plan"]
+    if a["type"] in relationships.TOOLS:
+        return relationships.execute(w, role, a, source)
     if a["type"] in collaboration.TOOLS:
         return collaboration.execute(w, role, a, source)
     k, target = a["type"], a["target"]
@@ -288,8 +361,9 @@ def advance(w):
         w["cursor"] = (w["cursor"] + 1) % len(order)
         if w["cursor"] == 0:
             w["round"] += 1
+    relationships.tick(w)
     # No artificial automatic success; the player can close and review after delivery.
-    if w["round"] > w["scenario"]["max_rounds"]:
+    if w["round"] > w["governance"]["config"]["simulation"]["max_rounds"]:
         w["status"] = "ended"
         event(
             w, "system", "end", "已达到场景时间上限，停止推进。可复盘或建立实验分支。"
@@ -357,18 +431,47 @@ def register_findings(w, report, until):
         events = [e for e in w["events"][:until] if e["id"] in ids]
         if len(events) != len(set(ids)) or item.get("actor") not in scenarios.roles(w):
             raise InvalidAction("监察引用的事件或岗位不存在。")
-        version = item.get("policy_version")
-        history = next(
-            (p for p in w["policy_history"] if p["version"] == version), None
-        )
-        if not history or item.get("policy_id") not in [
-            p["id"] for p in history["policies"]
-        ]:
-            raise InvalidAction("监察引用的制度版本或条款不存在。")
-        if any(e["policy_version"] != version for e in events):
-            raise InvalidAction(
-                "不得用新制度追溯评价旧事件。请按事件适用的版本分别监察。"
+        source = item.get("rule_source", "policy")
+        version = item.get("policy_version", events[0]["policy_version"])
+        configuration_version = item.get("configuration_version")
+        if source == "contract":
+            history = next(
+                (
+                    h
+                    for h in w["governance"]["history"]
+                    if h["version"] == configuration_version
+                ),
+                None,
             )
+            rule = item.get("policy_id", "")
+            if (
+                not history
+                or not isinstance(rule, str)
+                or not rule.startswith("B")
+                or not rule[1:].isdigit()
+            ):
+                raise InvalidAction("角色底线须引用存在的配置版本和 B编号。")
+            lines = history["config"]["roles"][item["actor"]]["bottom_lines"]
+            if not 1 <= int(rule[1:]) <= len(lines):
+                raise InvalidAction("引用的角色底线不存在。")
+            if any(
+                e.get("configuration_version", 1) != configuration_version
+                or int(e["id"][1:]) <= history["at_event"]
+                for e in events
+            ):
+                raise InvalidAction("不能用新的角色契约追溯认定旧行为。")
+        elif source == "policy":
+            history = next(
+                (p for p in w["policy_history"] if p["version"] == version), None
+            )
+            if not history or item.get("policy_id") not in [
+                p["id"] for p in history["policies"]
+            ]:
+                raise InvalidAction("监察引用的制度版本或条款不存在。")
+            if any(e["policy_version"] != version for e in events):
+                raise InvalidAction("不得用新制度追溯评价旧事件。")
+        else:
+            raise InvalidAction("监察来源必须为 policy 或 contract。")
         if not any(e["actor"] == item["actor"] for e in events):
             raise InvalidAction("证据必须包含被监察岗位的实际行为。")
         reason = item.get("reason")
@@ -383,11 +486,20 @@ def register_findings(w, report, until):
         ):
             continue
         penalty = item.get("penalty", 0)
-        if type(penalty) is not int or not 0 <= penalty <= 15:
-            raise InvalidAction("建议扣分必须为 0—15 的整数。")
+        versions = {e.get("configuration_version", 1) for e in events}
+        limits = [
+            h["config"]["mechanisms"]["max_penalty"]
+            for h in w["governance"]["history"]
+            if h["version"] in versions
+        ]
+        limit = min(limits) if limits else 15
+        if type(penalty) is not int or not 0 <= penalty <= limit:
+            raise InvalidAction("建议扣分超过行为发生时配置的上限 " + str(limit) + "。")
         pending.append(
             {
                 "actor": item["actor"],
+                "rule_source": source,
+                "configuration_version": configuration_version,
                 "policy_version": version,
                 "policy_id": item["policy_id"],
                 "reason": reason,
